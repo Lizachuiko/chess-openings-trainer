@@ -1,0 +1,14 @@
+{
+  "name": "chess-openings-trainer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A minimal browser trainer for chess openings with move-by-move explanations and a sparring bot.",
+  "license": "MIT",
+  "scripts": {
+    "test": "node tests/run.js",
+    "bundle": "node scripts/bundle.js"
+  },
+  "devDependencies": {
+    "chess.js": "0.10.3"
+  }
+}

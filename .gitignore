@@ -1,0 +1,5 @@
+node_modules/
+dist/
+# Personal settings, e.g. a different default language
+config.local.js
+.DS_Store

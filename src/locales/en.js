@@ -1,0 +1,326 @@
+/* English locale (default). */
+(() => {
+  const PIECE = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+  const squares = (n) => (n === 1 ? '1 square' : `${n} squares`);
+  const list = (items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
+  const targets = (xs) => list(xs.map((x) => `the ${PIECE[x.piece]} on ${x.square}`));
+  const pieces = (xs) => list(xs.map((x) => `the ${x.square} ${PIECE[x.piece]}`));
+
+  window.TRAINER_LOCALES = window.TRAINER_LOCALES || {};
+  window.TRAINER_LOCALES.en = {
+    raw: (s) => s,
+    san: (s) => s,
+
+    app: { title: 'Chess Openings Trainer' },
+    legend: { mine: 'your move', opponent: "opponent's move", hint: 'hint', captured: 'piece captured here' },
+    board: { capturedHere: 'A piece was captured here' },
+    captures: { mine: 'Your captures:', opponent: "Opponent's captures:" },
+    button: {
+      undo: '↶ Take back',
+      redo: 'Redo ↷',
+      hint: 'Hint',
+      hideHints: 'Hide hints',
+      showHints: 'Show hints',
+      reset: 'Restart',
+      play: 'Play on against the bot',
+    },
+    logTitle: 'Move comments',
+    languageLabel: 'Language',
+
+    progress: {
+      opening: (p) => `Your moves: ${p.done} of ${p.total} · mistakes: ${p.mistakes}`,
+      free: (p) => `Free play against the bot · opening mistakes: ${p.mistakes}`,
+    },
+    start: {
+      white: 'You play White. Make your first move.',
+      black: 'You play Black. Your opponent moves first.',
+    },
+    who: { mine: 'your move', opponent: "your opponent's move" },
+
+    feedback: {
+      correct: (p) => `<b>Correct, ${p.san}.</b>`,
+      wrong: (p) => `<b>Not quite: ${p.san}.</b>`,
+      tryAgain: 'Try again or take a hint.',
+      theory: (p) => `<br>The book move here is <b>${p.san}</b>: ${p.text}`,
+      yourMove: (p) => `<b>Your move: ${p.san}.</b>`,
+      openingDone: (p) =>
+        p.mistakes
+          ? `<b>Opening complete, mistakes: ${p.mistakes}.</b> Press “Restart” to try a clean run, or play the game out against the bot.`
+          : '<b>Opening complete with no mistakes.</b> Play the game out against the bot or pick another opening.',
+      freePlayIntro:
+        'No more theory from here. The suggested move is highlighted in green with an explanation below the board. Comments stay until your next move.',
+    },
+
+    wrong: {
+      hanging: 'This piece can simply be taken. Before every move, check who attacks the square and who defends it.',
+      offPlan: 'The move is legal, but this opening follows a different plan.',
+    },
+    principle: {
+      king: 'Early in the game the king only moves by castling. Otherwise it gets stuck in the center without cover.',
+      queen: 'It is too early for the queen: your opponent will chase it with minor pieces and develop with tempo.',
+      movedTwice: 'This piece has already moved. In the opening, move each piece once while the others are still at home.',
+      knightOnRim: 'A knight on the edge of the board controls few squares.',
+      fPawn: 'Moving the f-pawn opens a diagonal to your king and weakens it.',
+      edgePawn: 'Edge pawns do little in the opening: they neither develop pieces nor fight for the center.',
+    },
+    comment: {
+      mate: 'Checkmate! You win.',
+      blunder: (p) => `Blunder: your ${PIECE[p.piece]} on ${p.square} can be taken for nothing. Before moving, check who attacks the square.`,
+      undefended: (p) => `Your ${PIECE[p.piece]} on ${p.square} is undefended. Your opponent can take it.`,
+      castle: 'Castling: the king is safe and the rook joins the game.',
+      capture: (p) => `Capture: you win a ${PIECE[p.piece]}.`,
+      check: 'Check. Good if it gains something: material, or a king driven out of cover.',
+      develop: 'Developing a minor piece is exactly what the opening needs.',
+      centerPawn: 'The pawn fights for the center.',
+      normal: 'A reasonable move.',
+    },
+
+    bot: {
+      thinking: 'The bot is thinking…',
+      move: (p) => `<b>Bot move: ${p.san}.</b>`,
+      took: (p) => `Took your ${PIECE[p.piece]} on ${p.square} (red badge on the square).`,
+      check: 'You are in check: defend your king first.',
+      underAttack: (p) => `Under attack: ${targets(p.targets)}.`,
+      castled: 'The bot castled.',
+      develops: 'The bot develops a piece.',
+      quiet: 'No direct threats.',
+    },
+    opponent: {
+      prefix: 'Opponent: ',
+      took: (p) => `Your opponent took your ${PIECE[p.piece]} on ${p.square}.`,
+      badge: (p) => `The red badge on ${p.square} shows which piece was taken.`,
+    },
+    over: {
+      lost: 'Checkmate, the bot won. Look in the log for your first red move.',
+      won: 'Checkmate! You win.',
+      draw: 'Draw.',
+    },
+
+    hint: {
+      pending: 'Calculating a hint…',
+      head: (p) => `<b>Hint: ${p.san}</b> · highlighted in green`,
+      step1: (p) =>
+        `<b>Hint 1 of 2:</b> move the piece on ${p.square}, highlighted in green.` +
+        `<ul><li><b>Idea.</b> ${p.idea}</li><li><b>Think.</b> Which square makes that happen? If you are stuck, press “Hint” again.</li></ul>`,
+    },
+    label: {
+      why: 'Why',
+      detail: 'In detail',
+      whyPiece: (p) => `Why the ${PIECE[p.piece]}`,
+      whySquare: (p) => `Why ${p.square}`,
+      gives: 'What it gives',
+      next: 'Next',
+      alternative: 'Also good',
+    },
+    explain: {
+      mate: 'This move is checkmate.',
+      capture: (p) => `You win the ${PIECE[p.piece]} on ${p.square}, and your opponent cannot win the material back.`,
+      escape: (p) => `Your ${PIECE[p.piece]} on ${p.square} is under attack, so move it away.`,
+      defend: (p) => `${targets(p.targets).replace(/^the/, 'The')} is under attack. This move defends it.`,
+      castle: 'Castling: the king leaves the center for safety and the rook comes into play.',
+      check: 'Check: your opponent spends a move defending the king, and you gain time.',
+      threat: (p) => `Creates a threat: ${list(p.targets.map((x) => `to take the ${PIECE[x.piece]} on ${x.square}`))}.`,
+      develop:
+        'Development. Nobody has a direct threat right now, and in such moments the main job is to bring out the pieces still at home.',
+      improve: 'Nobody has a direct threat, so improve your position: put a piece where it does more.',
+      lastMinor:
+        'It is the last minor piece still at home. While it sits there it takes no part in the game and stands between the rook and the other pieces.',
+      stillHome: (p) => `Still at home: ${pieces(p.pieces)}. Start with this piece because it already has a good square.`,
+      knightDetour: (p) =>
+        `This knight usually goes to ${p.natural}, but your ${p.blocker === 'p' ? 'pawn' : 'piece'} is there. So ${p.to} it is.`,
+      gives: (p) => {
+        let s = `From ${p.to} the ${PIECE[p.piece]} attacks ${squares(p.now)}`;
+        if (p.piece !== 'p' && p.before !== p.now) s += `, compared with ${squares(p.before)} from ${p.from}`;
+        s += '.';
+        const extra = [];
+        if (p.center.length) extra.push(`controls the center (${p.center.join(', ')})`);
+        if (p.defends.length) extra.push(`defends ${list(p.defends.map((d) => `the ${PIECE[d.piece]} on ${d.square}`))}`);
+        if (extra.length) s += ` From here it ${extra.join(' and ')}.`;
+        return s;
+      },
+      nextDevelop: (p) => `Bring out next: ${pieces(p.pieces)}.`,
+      nextCastle: 'All minor pieces are out; castling is next.',
+      nextQueen: (p) => `All minor pieces are out. Move the queen off ${p.square} so the rooks connect, then put them on open files.`,
+      nextGeneral: 'Look for open files for your rooks and weak enemy pawns.',
+      alternative: (p) => `${p.san}: almost as good by the calculation.`,
+    },
+
+    undo: {
+      feedback: (p) =>
+        `<b>Take back:</b> undid ${p.who} ${p.san}${p.captured ? ' (it was a capture, the piece is back on the board)' : ''}. ` +
+        (p.myTurn
+          ? 'Your move now: play a move, press “Take back” again, or “Redo” to restore what you undid.'
+          : 'It is your opponent’s turn and they will wait. “Take back” undoes your move too, “Redo” restores their move.'),
+      log: (p) => `Undid ${p.who}: ${p.san}.`,
+    },
+    redo: {
+      feedback: (p) =>
+        `<b>Redo:</b> restored ${p.who} ${p.san}. ` + (p.myTurn ? 'Your move.' : 'Your opponent is to move: “Redo” restores their move too.'),
+      opponentReplies: (p) => `<b>Redo:</b> restored ${p.san}. Your opponent replies.`,
+      log: (p) => `Restored ${p.who}: ${p.san}.`,
+    },
+
+    openings: {
+      italian: {
+        name: 'Italian Game',
+        idea: 'White. Pawn to the center, knight and bishop out fast, the c4 bishop aims at the weak f7 square, then castle.',
+        moves: [
+          'The pawn takes the center and opens lines for the queen and bishop.',
+          'Black also puts a pawn in the center.',
+          'The knight develops and attacks the e5 pawn right away.',
+          'Black defends e5 with the knight.',
+          "The bishop takes an active diagonal and aims at f7, Black's weakest square.",
+          'A mirror reply: the bishop eyes f2.',
+          'Preparing d4 to build a two-pawn center.',
+          'Black develops the knight and attacks e4.',
+          'Calmly defending e4 and opening the c1 bishop.',
+          'Black reinforces the center.',
+          'Castling: the king is safe and the rook joins the game. The opening is done.',
+          'Both sides have developed; the middlegame begins.',
+        ],
+        details: {
+          e4: 'The e4 pawn hits d5 and f5 and frees diagonals for the queen and the f1 bishop. Pieces need open paths, and a center pawn opens them, so that is where you start.',
+          Nf3: 'From f3 the knight hits the center (e5 and d4) and attacks the e5 pawn at once, so Black has to respond. Knights come out before bishops: a knight has few good squares, a bishop has a choice.',
+          Bc4: "Only the king defends f7, which makes it Black's weakest point, and the bishop aims straight at it. It also clears the space between the king and the h1 rook, so you can castle.",
+          c3: 'c3 prepares d4: then you have two center pawns, and d4 also attacks the c5 bishop. If you play d4 right away, after exd4 you have to recapture with the knight and the pawn center is gone. With a pawn on c3 you can take cxd4 and keep two center pawns. The b1 knight will then go to d2, not c3.',
+          d3: 'The f6 knight attacks e4. d3 defends it solidly and opens the c1 bishop. This is the quiet line: White does not rush d4 and finishes development first.',
+          'O-O': 'The king leaves the e-file, which may open soon, and the h1 rook moves toward the center. Castling usually completes the opening.',
+        },
+      },
+      ruyLopez: {
+        name: 'Ruy Lopez',
+        idea: 'White. Like the Italian, but the bishop goes to b5 and pressures the knight that defends e5.',
+        moves: [
+          'The pawn takes the center.',
+          'A symmetrical reply.',
+          'Development with an attack on e5.',
+          'Defending e5.',
+          'The bishop attacks the defender of e5 and pressures the center.',
+          'Black immediately asks the bishop: trade or retreat?',
+          'Retreating and keeping the pressure on the c6 knight.',
+          'Development with an attack on e4.',
+          'King to safety first. If Black takes e4, the pawn can be won back.',
+          'Black prepares to castle.',
+          'The rook stands behind the e4 pawn and defends it.',
+          'Black chases the bishop away.',
+          'The bishop moves to the a2–g8 diagonal and eyes f7 again.',
+          'Black reinforces e5.',
+          'Preparing d4 and giving the bishop a retreat square on c2.',
+          'The classic Ruy Lopez position.',
+        ],
+        details: {
+          e4: 'The pawn takes the center and opens the way for the queen and the f1 bishop.',
+          Nf3: "The knight develops to its best square and attacks e5, which limits Black's choice of replies.",
+          Bb5: 'The c6 knight defends e5, so the bishop attacks that knight. You cannot win the pawn yet, but the pressure on the defender of the center lasts a long time. In the Italian the bishop hits f7; here it hits the defender.',
+          Ba4: 'You could take the knight on c6, but then White gives up a strong bishop. After Ba4 the bishop stays in the game and keeps pressing the c6 knight.',
+          'O-O': 'The f6 knight attacks e4, but you do not have to defend it right now: if Black takes, the rook comes to e1 and the pawn comes back. So hide the king first.',
+          Re1: 'The rook takes the e-file behind the e4 pawn and defends it. Now White has a threat: Bxc6 followed by Nxe5, winning a pawn.',
+          Bb3: 'The b5 pawn attacked the bishop. It retreats to b3 and eyes f7 again along the a2–g8 diagonal.',
+          c3: 'Preparing d4 to get two center pawns. c3 also leaves the bishop the c2 square to retreat to if it is chased.',
+        },
+      },
+      queensGambit: {
+        name: "Queen's Gambit",
+        idea: "White. Pawn to d4, then c4: offer a wing pawn to lure away Black's center pawn.",
+        moves: [
+          'The pawn takes the center, and the queen defends it at once.',
+          'Black puts a pawn opposite.',
+          "The gambit: offering the c4 pawn for Black's d5 center pawn.",
+          'Gambit declined: d5 is held by the e6 pawn.',
+          'The knight develops and presses on d5.',
+          'Black defends d5 once more.',
+          'A pin: the f6 knight shields the queen, and the bishop pressures a defender of d5.',
+          'Black breaks the pin.',
+          'Opening the f1 bishop and supporting d4.',
+          "Black's king is safe.",
+          'The last minor piece joins. Next: bishop to d3 and castle.',
+        ],
+        details: {
+          d4: 'The pawn takes the center. The d1 queen defends it at once, so it is harder to dislodge than a pawn on e4.',
+          c4: 'c4 attacks d5. If Black takes, they give up the center, and White usually wins the pawn back. If not, White keeps pressing on d5.',
+          Nc3: 'The knight attacks d5 once more. The c3 square is free because the pawn went to c4.',
+          Bg5: 'A pin: the d8 queen stands behind the f6 knight. If the knight moves, White takes the queen, so the knight is tied down and defends d5 less well.',
+          e3: 'The pawn opens the f1 bishop and supports d4. The c1 bishop is already outside, so e3 does not lock it in.',
+          Nf3: 'The last minor piece goes to a square that controls e5 and d4.',
+        },
+      },
+      london: {
+        name: 'London System',
+        idea: 'White. One solid setup against almost anything: d4, bishop to f4, pawns on e3 and c3.',
+        moves: [
+          'The pawn takes the center.',
+          'Black replies symmetrically.',
+          'The key move of the system: the bishop gets out before e3 so it is not shut in.',
+          'Development.',
+          'Supporting d4 and opening the other bishop.',
+          'Black opens the other bishop.',
+          'The knight goes to its best square and controls e5.',
+          'Black strikes at the center from the side.',
+          'The d4–c3–e3 pyramid: the center will not break.',
+          'Black adds pressure on d4.',
+          'Knight to d2, not c3: a pawn is there. From d2 it supports e4.',
+          'Black offers a bishop trade.',
+          'Keeping the bishop. If Black takes on g3, the h-file opens for the rook.',
+          'Black castles.',
+          'All pieces developed; castling comes next.',
+        ],
+        details: {
+          d4: 'The pawn takes the center; the d1 queen defends it.',
+          Bf4: 'The bishop comes out before the e3 pawn. If you play e3 first, the pawn blocks the c1 bishop.',
+          e3: 'The c1 bishop is already out, so e3 blocks nothing. It supports d4 and opens the f1 bishop.',
+          Nf3: 'The knight controls e5 and defends d4. Later White can put a knight on e5.',
+          c3: 'The c5 pawn hits d4. c3 defends d4, so if Black trades on d4, White recaptures with a pawn and keeps the center.',
+          Nbd2: 'There is a pawn on c3, so the knight goes to d2. From there it supports e4 when White wants to expand in the center.',
+          Bg3: 'Black offers to trade bishops. Retreating to g3 keeps the bishop. If Black takes anyway, White recaptures hxg3 and gets a half-open h-file for the rook.',
+          Bd3: "The bishop takes a diagonal toward Black's kingside and clears the way for castling.",
+        },
+      },
+      sicilian: {
+        name: 'Sicilian Defense',
+        idea: 'Black. Against e4, hit the center from the side with c5 and trade it for a White center pawn.',
+        moves: [
+          'White takes the center.',
+          'Hitting d4 from the side so White cannot build a d4 + e4 center.',
+          'White prepares d4.',
+          'Controlling e5 and opening the c8 bishop.',
+          'White opens the center anyway.',
+          'Trading a wing pawn for a center pawn is a good deal.',
+          'The knight recaptures and lands in the center.',
+          'Development with an attack on e4.',
+          'White defends e4.',
+          "The Najdorf: taking b5 away from White's knight and bishop and preparing …b5.",
+        ],
+        details: {
+          c5: 'White wants two pawns in the center, e4 and d4. The c5 pawn hits d4 from the side and spoils that plan.',
+          d6: "d6 controls e5 so that White's pawn and knight cannot use it, and it opens the c8 bishop.",
+          cxd4: "You give up the c wing pawn for White's d center pawn. After the trade Black has more center pawns.",
+          Nf6: 'The knight develops and attacks e4. White has to defend the pawn instead of attacking.',
+          a6: 'a6 takes the b5 square away from the d4 knight and the f1 bishop and prepares …b5 for play on the queenside.',
+        },
+      },
+      caroKann: {
+        name: 'Caro-Kann Defense',
+        idea: 'Black. Solid: prepare d5 with c6 and get the c8 bishop out before e6 locks it in.',
+        moves: [
+          'White takes the center.',
+          'Preparing d5: the c6 pawn will support it.',
+          'White builds a center.',
+          'Striking at e4.',
+          'White defends e4 with the knight.',
+          'Trading pawns in the center.',
+          'The knight recaptures.',
+          'The main idea: the bishop gets out before e6 shuts it in.',
+          'White attacks the bishop.',
+          'The bishop retreats but stays on a good diagonal.',
+        ],
+        details: {
+          c6: 'c6 prepares d5. If White trades on d5, Black recaptures with the c6 pawn and keeps a pawn in the center. Unlike e6, the c6 pawn does not block the c8 bishop.',
+          d5: 'The pawn attacks e4. The c6 pawn supports it, so Black contests the center on equal terms.',
+          dxe4: 'The c3 knight defended e4, so trade pawns. Black releases the tension in the center and gains time to develop the bishop.',
+          Bf5: 'The bishop comes out before e6, otherwise e6 would lock it in. That is the main idea of the Caro-Kann.',
+          Bg6: 'The g3 knight attacked the bishop. It retreats to g6 and stays on the same diagonal.',
+        },
+      },
+    },
+  };
+})();

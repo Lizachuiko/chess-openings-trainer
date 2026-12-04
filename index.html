@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chess Openings Trainer</title>
+<link rel="stylesheet" href="src/styles.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <span class="brand" data-i18n="app.title">Chess Openings Trainer</span>
+    <div class="lang" role="group" aria-label="Language">
+      <button type="button" data-lang="en">EN</button>
+      <button type="button" data-lang="ru">RU</button>
+    </div>
+  </div>
+  <div class="ops" id="openings"></div>
+  <div class="bwrap"><div class="board" id="board"></div></div>
+  <div class="legend">
+    <span><i style="background:#9cc3ea"></i><span data-i18n="legend.mine"></span></span>
+    <span><i style="background:#eea98f"></i><span data-i18n="legend.opponent"></span></span>
+    <span><i style="background:#9fe1cb"></i><span data-i18n="legend.hint"></span></span>
+    <span><i style="background:#e24b4a;border-radius:50%"></i><span data-i18n="legend.captured"></span></span>
+  </div>
+  <p class="caps" id="captures"></p>
+  <h1 id="title"></h1>
+  <p class="idea" id="idea"></p>
+  <div class="fb" id="feedback"></div>
+  <p class="botl" id="botLine" hidden></p>
+  <div class="fb hb" id="hintBox" hidden></div>
+  <p class="meta" id="progress"></p>
+  <div class="btns">
+    <button type="button" id="undoB" data-i18n="button.undo"></button>
+    <button type="button" id="redoB" data-i18n="button.redo"></button>
+    <button type="button" id="hintB"></button>
+    <button type="button" id="resetB" data-i18n="button.reset"></button>
+    <button type="button" id="playB" data-i18n="button.play" hidden></button>
+  </div>
+  <p class="sub" data-i18n="logTitle"></p>
+  <ul class="log" id="log"></ul>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script src="src/locales/en.js"></script>
+<script src="src/locales/ru.js"></script>
+<!-- Optional, git-ignored: see config.local.example.js -->
+<script src="config.local.js"></script>
+<script src="src/i18n.js"></script>
+<script src="src/openings.js"></script>
+<script src="src/engine.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>
