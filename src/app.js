@@ -33,6 +33,8 @@ let logEntries = []; // { kind, label: () => text, text: () => html }
 const openingText = (field) => t(`openings.${opening.id}.${field}`);
 const plyComment = (i) => (openingText('moves') || [])[i] || '';
 const plyDetail = (i) => (openingText('details') || {})[opening.moves[i]] || '';
+/* The fullest explanation available: the detailed text already covers the short comment, so never show both. */
+const plyExplanation = (i) => plyDetail(i) || plyComment(i);
 
 /* ---------- small helpers ---------- */
 
@@ -223,8 +225,7 @@ function renderOpeningHint() {
     box.innerHTML = t('hint.step1', { square: mv.from, idea: plyComment(ply) });
     return;
   }
-  const items = [{ label: ['label.why'], text: ['raw', plyComment(ply)] }];
-  if (plyDetail(ply)) items.push({ label: ['label.detail'], text: ['raw', plyDetail(ply)] });
+  const items = [{ label: ['label.why'], text: ['raw', plyExplanation(ply)] }];
   for (const x of explainMove(mv, null)) {
     if (!['label.why', 'label.alternative'].includes(x.label[0])) items.push(x);
   }
@@ -314,7 +315,7 @@ function playLearnerMove(from, to) {
     hintLevel = 0;
     tries = 0;
     renderOpeningHint();
-    setFeedback('ok', () => t('feedback.correct', { san: san(m.san) }) + ' ' + plyComment(i) + (plyDetail(i) ? '<br>' + plyDetail(i) : ''));
+    setFeedback('ok', () => t('feedback.correct', { san: san(m.san) }) + ' ' + plyExplanation(i));
     addLog('ok', () => `${no} ${san(m.san)}`, () => plyComment(i));
     ply++;
     render();
@@ -331,7 +332,7 @@ function playLearnerMove(from, to) {
     t('feedback.wrong', { san: san(m.san) }) +
       ' ' +
       tm(reason) +
-      (showTheory ? t('feedback.theory', { san: san(opening.moves[i]), text: plyComment(i) }) : ' ' + t('feedback.tryAgain')),
+      (showTheory ? t('feedback.theory', { san: san(opening.moves[i]), text: plyExplanation(i) }) : ' ' + t('feedback.tryAgain')),
   );
   addLog('no', () => `${no} ${san(m.san)}`, () => tm(reason));
   busy = true;

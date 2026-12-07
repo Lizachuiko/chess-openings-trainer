@@ -105,7 +105,6 @@
     },
     label: {
       why: 'Why',
-      detail: 'In detail',
       whyPiece: (p) => `Why the ${PIECE[p.piece]}`,
       whySquare: (p) => `Why ${p.square}`,
       gives: 'What it gives',

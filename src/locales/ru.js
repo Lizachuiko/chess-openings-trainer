@@ -109,7 +109,6 @@
     },
     label: {
       why: 'Зачем',
-      detail: 'Почему так',
       whyPiece: (p) => `Почему ${NOM[p.piece]}`,
       whySquare: (p) => `Почему ${p.square}`,
       gives: 'Что даёт',
