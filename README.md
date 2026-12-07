@@ -1,8 +1,11 @@
-# Chess Openings Trainer
+# Chess Trainer
 
-A minimal browser trainer for chess openings. Play the book moves of an opening,
-get a short comment after every move, and see why a move is right or wrong.
-When the line ends, play the game out against a small bot with hints that stay on screen.
+A minimal browser trainer for chess beginners, with two sections so far.
+
+- **Openings.** Play the book moves of an opening and see why each move is right or wrong.
+  When the line ends, play the game out against a small bot with hints that stay on screen.
+- **Tactics.** Solve puzzles by theme (fork, pin, skewer, mate in 1 and so on). The difficulty follows your results,
+  and every solved puzzle is explained in plain words.
 
 No build step, no framework: plain HTML, CSS and JavaScript on top of [chess.js](https://github.com/jhlywa/chess.js).
 
@@ -10,6 +13,10 @@ No build step, no framework: plain HTML, CSS and JavaScript on top of [chess.js]
 
 - Six openings: Italian Game, Ruy Lopez, Queen's Gambit, London System (as White),
   Sicilian Defense and Caro-Kann Defense (as Black).
+- 477 tactics puzzles in eight themes: hanging piece, fork, pin, skewer, discovered attack, back-rank mate,
+  mate in 1 and mate in 2, rated 400 to 1500. The next puzzle is picked near your level, which goes up after a clean
+  solve and down after a mistake or a hint. Progress is saved in the browser.
+- After a puzzle: what the theme is, and what happened in this position (what the key move attacks and what you win).
 - Feedback after every move: the idea of the book move, a detailed "why", and an explanation of a mistake
   (hanging piece, early queen, edge pawns, moving the same piece twice and so on).
 - Two-step hints: first the piece and the idea, then the move with a breakdown
@@ -55,6 +62,17 @@ node scripts/bundle.js --lang ru --out dist/chess-openings-trainer.html
 Inlines the stylesheet and scripts into one HTML file (chess.js still loads from the CDN).
 `--fragment` drops the `<html>`/`<body>` wrapper for hosts that add their own.
 
+## Puzzle data
+
+The puzzles come from the [Lichess puzzle database](https://database.lichess.org/#puzzles), released under CC0.
+`scripts/pick_puzzles.py` streams the database and keeps popular, well-tested puzzles per theme and rating band:
+
+```bash
+curl -sL https://database.lichess.org/lichess_db_puzzle.csv.zst | zstd -dc | python3 scripts/pick_puzzles.py puzzles.json
+```
+
+`src/puzzles.js` is that selection, checked for legal moves, as `[id, fen, moves, rating, theme]` records.
+
 ## Tests
 
 ```bash
@@ -63,7 +81,8 @@ npm test
 ```
 
 The tests load the scripts into a Node VM with a small DOM stub and check every opening line,
-both hint levels in both languages, locale key parity, take back / redo and capture messages.
+both hint levels in both languages, locale key parity, take back / redo, capture messages,
+and that every puzzle can be solved through the UI flow with a clean explanation.
 
 ## Project layout
 
@@ -72,14 +91,17 @@ index.html            markup and script order
 src/styles.css        styles (light and dark theme)
 src/openings.js       opening lines (moves only)
 src/engine.js         analysis, explanations and the bot
+src/puzzles.js        tactics puzzles (Lichess, CC0)
+src/tactics.js        tactics mode: themes, puzzle flow, adaptive level
 src/i18n.js           language detection and t()
-src/app.js            board, training flow, hints, take back / redo
+src/app.js            board, openings flow, hints, take back / redo
 src/locales/en.js     English texts
 src/locales/ru.js     Russian texts
 scripts/bundle.js     single-file build
+scripts/pick_puzzles.py  puzzle selection from the Lichess database
 tests/run.js          headless checks
 ```
 
 ## License
 
-MIT. chess.js is distributed under the BSD-2-Clause license.
+MIT. chess.js is distributed under the BSD-2-Clause license. Puzzle data: Lichess, CC0.

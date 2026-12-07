@@ -3,17 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Chess Openings Trainer</title>
+<title>Chess Trainer</title>
 <link rel="stylesheet" href="src/styles.css">
 </head>
 <body>
 <div class="wrap">
   <div class="top">
-    <span class="brand" data-i18n="app.title">Chess Openings Trainer</span>
+    <span class="brand" data-i18n="app.title">Chess Trainer</span>
     <div class="lang" role="group" aria-label="Language">
       <button type="button" data-lang="en">EN</button>
       <button type="button" data-lang="ru">RU</button>
     </div>
+  </div>
+  <div class="modes" role="group">
+    <button type="button" data-mode="openings" data-i18n="mode.openings"></button>
+    <button type="button" data-mode="tactics" data-i18n="mode.tactics"></button>
   </div>
   <div class="ops" id="openings"></div>
   <div class="bwrap"><div class="board" id="board"></div></div>
@@ -36,6 +40,7 @@
     <button type="button" id="hintB"></button>
     <button type="button" id="resetB" data-i18n="button.reset"></button>
     <button type="button" id="playB" data-i18n="button.play" hidden></button>
+    <button type="button" id="nextB" data-i18n="button.next" hidden></button>
   </div>
   <p class="sub" data-i18n="logTitle"></p>
   <ul class="log" id="log"></ul>
@@ -48,6 +53,8 @@
 <script src="src/i18n.js"></script>
 <script src="src/openings.js"></script>
 <script src="src/engine.js"></script>
+<script src="src/puzzles.js"></script>
+<script src="src/tactics.js"></script>
 <script src="src/app.js"></script>
 </body>
 </html>

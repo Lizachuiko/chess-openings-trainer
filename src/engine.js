@@ -331,3 +331,57 @@ function explainMove(m, alternative) {
   if (alternative) add(['label.alternative'], ['explain.alternative', { san: alternative.san }]);
   return items;
 }
+
+/* ---------- tactics puzzles ---------- */
+
+/*
+ * Facts about a solved puzzle, for the explanation shown afterwards.
+ * `uciMoves[0]` is the opponent's move, `uciMoves[1]` the learner's key move.
+ */
+function puzzleSummary(fen, uciMoves, side) {
+  const probe = new Chess();
+  probe.load(fen);
+  const play = (uci) => probe.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+  play(uciMoves[0]);
+  const key = play(uciMoves[1]);
+  const check = probe.in_check();
+  const mateAtOnce = probe.in_checkmate();
+
+  // What the learner would win next if the opponent did nothing about it.
+  let threatsAfterKey = [];
+  if (!mateAtOnce) {
+    const parts = probe.fen().split(' ');
+    parts[1] = side;
+    parts[3] = '-';
+    const again = new Chess();
+    // Pawns are left out: they are rarely the point of a puzzle and only blur the explanation.
+    if (again.load(parts.join(' '))) threatsAfterKey = asTargets(winningCaptures(again)).filter((x) => x.piece !== 'p');
+  }
+
+  const won = key.captured ? [key.captured] : [];
+  const lost = [];
+  let promoted = key.promotion || null; // piece type the learner's pawn became
+  let finalSan = key.san; // the learner's last move in the line
+  for (const uci of uciMoves.slice(2)) {
+    const m = play(uci);
+    if (m.captured) (m.color === side ? won : lost).push(m.captured);
+    if (m.color === side) {
+      finalSan = m.san;
+      if (m.promotion) promoted = m.promotion;
+    }
+  }
+  return {
+    san: key.san,
+    piece: key.piece,
+    square: key.to,
+    captured: key.captured || null,
+    check,
+    mateAtOnce,
+    threats: threatsAfterKey,
+    won,
+    lost,
+    promoted,
+    finalSan,
+    mate: probe.in_checkmate(),
+  };
+}

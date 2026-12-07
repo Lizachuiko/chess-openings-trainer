@@ -6,12 +6,69 @@
   const targets = (xs) => list(xs.map((x) => `the ${PIECE[x.piece]} on ${x.square}`));
   const pieces = (xs) => list(xs.map((x) => `the ${x.square} ${PIECE[x.piece]}`));
 
+  const THEMES = {
+    all: {
+      name: 'Mixed',
+      idea: 'Puzzles on every theme, without telling you which one. In each position look at checks, captures and threats, in that order.',
+      tip: 'Go through every check, every capture and every threat.',
+      task: 'Find the best move.',
+    },
+    hangingPiece: {
+      name: 'Hanging piece',
+      idea: 'A piece is hanging when nobody defends it. Look at every enemy piece: is it attacked? Is it defended? If nobody defends it, take it.',
+      tip: 'Find the enemy piece that nobody defends.',
+      task: 'Find the piece you can take for free.',
+    },
+    fork: {
+      name: 'Fork',
+      idea: 'One piece attacks two targets at once, and your opponent can save only one. Knights and queens fork most often, and the strongest fork comes with check.',
+      tip: 'Find a move after which one piece attacks two at once.',
+      task: 'Find the fork.',
+    },
+    pin: {
+      name: 'Pin',
+      idea: 'A pinned piece cannot move because a more valuable piece stands behind it on the same line. Attack the pinned piece again, or take what it was supposed to defend.',
+      tip: 'Find the piece that cannot move because something valuable stands behind it.',
+      task: 'Use the pin.',
+    },
+    skewer: {
+      name: 'Skewer',
+      idea: 'A pin in reverse: you attack a valuable piece, it has to step aside, and you take what stood behind it.',
+      tip: 'Attack a valuable piece that has another piece behind it on the same line.',
+      task: 'Find the skewer.',
+    },
+    discoveredAttack: {
+      name: 'Discovered attack',
+      idea: 'You move one piece and open a line for another piece that stood behind it. One move creates two threats, and your opponent cannot answer both.',
+      tip: 'Move the piece that is blocking your own bishop, rook or queen.',
+      task: 'Find the discovered attack.',
+    },
+    backRankMate: {
+      name: 'Back-rank mate',
+      idea: 'A king shut in behind its own pawns gets mated by a rook or queen on the last rank. Before you go in, count who controls the entry square.',
+      tip: 'The king is boxed in by its own pawns: look at the last rank.',
+      task: 'Deliver mate on the back rank.',
+    },
+    mateIn1: {
+      name: 'Mate in 1',
+      idea: 'One move ends the game. Test every check: can the king move, can the checking piece be taken, can the check be blocked? Three times no means mate.',
+      tip: 'Go through all your checks.',
+      task: 'Checkmate in one move.',
+    },
+    mateIn2: {
+      name: 'Mate in 2',
+      idea: 'Your first move forces the reply, your second move mates. Start with checks and with moves that take squares away from the king.',
+      tip: 'Find a check, or a move that leaves the king almost no squares.',
+      task: 'Checkmate in two moves.',
+    },
+  };
+
   window.TRAINER_LOCALES = window.TRAINER_LOCALES || {};
   window.TRAINER_LOCALES.en = {
     raw: (s) => s,
     san: (s) => s,
 
-    app: { title: 'Chess Openings Trainer' },
+    app: { title: 'Chess Trainer' },
     legend: { mine: 'your move', opponent: "opponent's move", hint: 'hint', captured: 'piece captured here' },
     board: { capturedHere: 'A piece was captured here' },
     captures: { mine: 'Your captures:', opponent: "Opponent's captures:" },
@@ -23,6 +80,7 @@
       showHints: 'Show hints',
       reset: 'Restart',
       play: 'Play on against the bot',
+      next: 'Next puzzle',
     },
     logTitle: 'Move comments',
     languageLabel: 'Language',
@@ -159,6 +217,48 @@
       log: (p) => `Restored ${p.who}: ${p.san}.`,
     },
 
+    mode: { openings: 'Openings', tactics: 'Tactics' },
+    themes: THEMES,
+    tactics: {
+      opponentFirst: 'Your opponent moves first…',
+      task: (p) => `${p.side === 'w' ? 'You play White' : 'You play Black'}. ${THEMES[p.theme].task}`,
+      opponentMove: "Opponent's move.",
+      correctMove: 'Correct.',
+      keepGoing: (p) => `<b>Correct, ${p.san}.</b> Keep going: the line is not over yet.`,
+      notBest: 'There is something stronger here. Check every check, every capture and every threat.',
+      takeHint: 'If you are stuck, take a hint.',
+      solved: (p) => (p.clean ? '<b>Solved on the first try.</b>' : '<b>Solved.</b>'),
+      inThisPuzzle: 'In this puzzle',
+      summary: (p) => {
+        if (p.mateAtOnce) {
+          return `${p.san} is checkmate: the king has no safe square, the checking piece cannot be taken and the check cannot be blocked.`;
+        }
+        const bits = [];
+        if (p.captured) bits.push(`takes the ${PIECE[p.captured]}`);
+        if (p.check) bits.push('gives check');
+        if (p.mate) {
+          // In a mating line only the forcing moves matter.
+          return `${bits.length ? `${p.san} ${list(bits)}` : `${p.san} is the key move`}: the reply is forced, and ${p.finalSan} is checkmate.`;
+        }
+        if (p.threats.length) bits.push(`threatens ${targets(p.threats)}`);
+        let s = bits.length ? `${p.san} ${list(bits)}.` : `${p.san} is the key move.`;
+        if ((p.check && p.threats.length) || p.threats.length >= 2) s += ' Your opponent cannot answer everything at once.';
+        const a = (xs) => list(xs.map((x) => `a ${PIECE[x]}`));
+        const promotion = p.promoted ? `your pawn becomes a ${PIECE[p.promoted]}` : '';
+        if (p.won.length && (p.won.length > 1 || p.lost.length || !p.captured)) {
+          s += ` In the end you win ${a(p.won)}${p.lost.length ? ` and give up ${a(p.lost)}` : ''}.`;
+          if (promotion) s += ` Also, ${promotion}.`;
+        } else if (p.lost.length) {
+          s += ` You give up ${a(p.lost)}${promotion ? `, but ${promotion}` : ''}.`;
+        } else if (promotion) {
+          s += ` In the end ${promotion}.`;
+        }
+        return s;
+      },
+      hint1: (p) => `<b>Hint 1 of 2:</b> move the piece on ${p.square}, highlighted in green. ${p.tip}`,
+      progress: (p) => `Solved: ${p.solved} of ${p.total} · your level: ${p.level}${p.rating ? ` · this puzzle: ${p.rating}` : ''}`,
+    },
+
     openings: {
       italian: {
         name: 'Italian Game',
@@ -181,7 +281,7 @@
           e4: 'The e4 pawn hits d5 and f5 and frees diagonals for the queen and the f1 bishop. Pieces need open paths, and a center pawn opens them, so that is where you start.',
           Nf3: 'From f3 the knight hits the center (e5 and d4) and attacks the e5 pawn at once, so Black has to respond. Knights come out before bishops: a knight has few good squares, a bishop has a choice.',
           Bc4: "Only the king defends f7, which makes it Black's weakest point, and the bishop aims straight at it. It also clears the space between the king and the h1 rook, so you can castle.",
-          c3: 'c3 prepares d4: then you have two center pawns, and d4 also attacks the c5 bishop. If you play d4 right away, after exd4 you have to recapture with the knight and the pawn center is gone. With a pawn on c3 you can take cxd4 and keep two center pawns. The b1 knight will then go to d2, not c3.',
+          c3: 'c3 prepares d4: then you have two center pawns, and d4 also attacks the c5 bishop. If you play d4 right away, Black simply takes it with the bishop or the pawn, and White has to spend time winning the pawn back. With a pawn on c3, d4 is supported: after exd4 you recapture cxd4 and keep two center pawns. The b1 knight will then go to d2, not c3.',
           d3: 'The f6 knight attacks e4. d3 defends it solidly and opens the c1 bishop. This is the quiet line: White does not rush d4 and finishes development first.',
           'O-O': 'The king leaves the e-file, which may open soon, and the h1 rook moves toward the center. Castling usually completes the opening.',
         },

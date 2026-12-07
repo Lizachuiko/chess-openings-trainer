@@ -11,7 +11,7 @@ const { Chess } = require('chess.js');
 
 const root = path.resolve(__dirname, '..');
 const CYRILLIC = /[\u0400-\u04FF]/;
-const SCRIPTS = ['src/locales/en.js', 'src/locales/ru.js', 'src/i18n.js', 'src/openings.js', 'src/engine.js', 'src/app.js'];
+const SCRIPTS = ['src/locales/en.js', 'src/locales/ru.js', 'src/i18n.js', 'src/openings.js', 'src/engine.js', 'src/puzzles.js', 'src/tactics.js', 'src/app.js'];
 
 function element() {
   return {
@@ -60,7 +60,7 @@ function test(name, fn) {
 }
 
 test('source files outside locales contain no Cyrillic', () => {
-  for (const file of ['index.html', 'src/i18n.js', 'src/openings.js', 'src/engine.js', 'src/app.js', 'src/styles.css', 'src/locales/en.js']) {
+  for (const file of ['index.html', 'src/i18n.js', 'src/openings.js', 'src/engine.js', 'src/puzzles.js', 'src/tactics.js', 'src/app.js', 'src/styles.css', 'src/locales/en.js', 'tests/run.js', 'scripts/bundle.js', 'README.md']) {
     assert(!CYRILLIC.test(fs.readFileSync(path.join(root, file), 'utf8')), file);
   }
 });
@@ -180,6 +180,60 @@ test('opponent capture is reported in feedback and switching language re-renders
   const ru = ctx.el('feedback').innerHTML;
   const expected = run(ctx, `TRAINER_LOCALES.ru.opponent.took({ piece: 'p', square: 'd4' })`);
   assert(ru.includes(expected), ru);
+});
+
+for (const lang of ['en', 'ru']) {
+  test(`[${lang}] every tactics puzzle can be solved through the UI flow and gets a clean explanation`, () => {
+    const ctx = makeContext('?lang=' + lang);
+    const total = run(ctx, 'PUZZLES.length');
+    assert(total > 400, 'puzzle set is unexpectedly small');
+    const problems = [];
+    for (let i = 0; i < total; i++) {
+      run(ctx, `(() => { const [id, fen, moves, rating, theme] = PUZZLES[${i}];
+        startPuzzle({ id, fen, moves: moves.split(' '), rating, theme, side: fen.split(' ')[1] === 'w' ? 'b' : 'w' }); })()`);
+      ctx.flush();
+      for (let guard = 0; guard < 6 && !run(ctx, 'tactics.done'); guard++) {
+        run(ctx, `(() => { requestTacticsHint(); requestTacticsHint();
+          const u = tactics.puzzle.moves[tactics.step]; playPuzzleMove(u.slice(0, 2), u.slice(2, 4)); })()`);
+        ctx.flush();
+      }
+      const html = ctx.el('feedback').innerHTML;
+      const id = run(ctx, 'tactics.puzzle.id');
+      if (!run(ctx, 'tactics.done')) problems.push(id + ': not solved');
+      else if (/undefined|NaN|\[object|themes\.|tactics\./.test(html)) problems.push(id + ': ' + html);
+      else if (lang === 'en' && CYRILLIC.test(html)) problems.push(id + ': Cyrillic in English text');
+    }
+    assert.deepStrictEqual(problems, []);
+  });
+}
+
+test('a wrong puzzle move is rolled back, lowers the level and still lets the learner finish', () => {
+  const ctx = makeContext();
+  run(ctx, `(() => { const [id, fen, moves, rating, theme] = PUZZLES.find((p) => p[4] === 'mateIn1');
+    startPuzzle({ id, fen, moves: moves.split(' '), rating, theme, side: fen.split(' ')[1] === 'w' ? 'b' : 'w' }); })()`);
+  ctx.flush();
+  const before = run(ctx, 'game.fen()');
+  const level = run(ctx, 'tactics.progress.level');
+  run(ctx, `(() => { const key = tactics.puzzle.moves[1];
+    const wrong = game.moves({ verbose: true }).find((m) => m.from + m.to !== key.slice(0, 4) && !m.san.includes('#'));
+    playPuzzleMove(wrong.from, wrong.to); })()`);
+  assert.strictEqual(run(ctx, 'tactics.clean'), false);
+  ctx.flush();
+  assert.strictEqual(run(ctx, 'game.fen()'), before);
+  run(ctx, `(() => { const u = tactics.puzzle.moves[1]; playPuzzleMove(u.slice(0, 2), u.slice(2, 4)); })()`);
+  assert.strictEqual(run(ctx, 'tactics.done'), true);
+  assert.strictEqual(run(ctx, 'tactics.progress.level'), Math.max(400, level - 20));
+});
+
+test('timers from the previous mode do nothing after switching', () => {
+  const ctx = makeContext();
+  run(ctx, `start(OPENINGS[0]); game.move('e4'); ply = 1; later(playOpponentBookMove, 650); startTactics('fork');`);
+  ctx.flush();
+  assert.strictEqual(run(ctx, 'mode'), 'tactics');
+  assert.strictEqual(run(ctx, 'game.history().length'), 1); // only the puzzle's first move
+  run(ctx, 'start(OPENINGS[0])');
+  ctx.flush();
+  assert.strictEqual(run(ctx, 'game.history().length'), 0);
 });
 
 console.log(`\n${passed} checks passed`);

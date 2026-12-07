@@ -1,6 +1,6 @@
 /*
- * Chess Openings Trainer: UI and training flow.
- * Depends on chess.js 0.10.x, i18n.js, openings.js and engine.js.
+ * Chess trainer: shared board UI and the openings training flow.
+ * Depends on chess.js 0.10.x, i18n.js, openings.js, engine.js and tactics.js.
  *
  * Texts are stored as functions (thunks) that call t() when rendered,
  * so switching the language re-renders everything already on screen.
@@ -10,6 +10,8 @@ const san = (s) => t('san', s);
 
 /* ---------- state ---------- */
 
+let mode = 'openings'; // 'openings' | 'tactics'
+let session = 0; // bumped on every restart so stale timers do nothing
 let opening = OPENINGS[0];
 let ply = 0; // index of the next expected move in the opening line
 let selected = null; // square of the selected piece
@@ -57,8 +59,17 @@ function addLog(kind, label, text) {
   renderLog();
 }
 
-const isMyTurn = () => game.turn() === opening.side;
-const whoMoved = (m) => t(m.color === opening.side ? 'who.mine' : 'who.opponent');
+const mySide = () => (mode === 'tactics' ? tactics.puzzle.side : opening.side);
+const isMyTurn = () => game.turn() === mySide();
+const whoMoved = (m) => t(m.color === mySide() ? 'who.mine' : 'who.opponent');
+
+/* setTimeout that is cancelled by a restart, a new puzzle or a mode switch. */
+function later(fn, ms) {
+  const startedIn = session;
+  setTimeout(() => {
+    if (startedIn === session) fn();
+  }, ms);
+}
 
 /* ---------- rendering ---------- */
 
@@ -69,6 +80,18 @@ function renderStaticText() {
     el.textContent = t(el.dataset.i18n);
   });
   document.querySelectorAll('.lang button').forEach((b) => b.classList.toggle('on', b.dataset.lang === currentLang));
+  document.querySelectorAll('.modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
+  const inTactics = mode === 'tactics';
+  for (const id of ['undoB', 'redoB']) $(id).hidden = inTactics;
+  $('nextB').hidden = !inTactics;
+  if (inTactics) {
+    $('playB').hidden = true;
+    renderThemeButtons();
+    $('title').textContent = t(`themes.${shownTheme()}.name`);
+    $('idea').textContent = t(`themes.${shownTheme()}.idea`);
+    $('hintB').textContent = t('button.hint');
+    return;
+  }
   renderOpeningButtons();
   $('title').textContent = openingText('name');
   $('idea').textContent = openingText('idea');
@@ -106,7 +129,7 @@ function renderLog() {
 
 function renderCaptures() {
   const history = game.history({ verbose: true });
-  const me = opening.side;
+  const me = mySide();
   const taken = (color) =>
     history
       .filter((x) => x.captured && x.color === color)
@@ -122,6 +145,10 @@ function renderCaptures() {
 }
 
 function renderProgress() {
+  if (mode === 'tactics') {
+    $('progress').textContent = tacticsProgressText();
+    return;
+  }
   if (freePlay) {
     $('progress').textContent = t('progress.free', { mistakes });
     return;
@@ -135,8 +162,8 @@ function renderProgress() {
 function render() {
   const board = $('board');
   board.innerHTML = '';
-  const me = opening.side;
-  const expected = freePlay ? null : opening.moves[ply];
+  const me = mySide();
+  const expected = freePlay || mode === 'tactics' ? null : opening.moves[ply];
   const recent = game.history({ verbose: true }).slice(-2);
   const myLast = recent.filter((x) => x.color === me).pop();
   const theirLast = recent.filter((x) => x.color !== me).pop();
@@ -146,6 +173,13 @@ function render() {
   if (freePlay && autoHint && freeHint && freeHint.move && isMyTurn()) {
     hintFrom = freeHint.move.from;
     hintTo = freeHint.move.to;
+  }
+  if (mode === 'tactics' && tactics.hintLevel) {
+    const mv = tacticsHintMove();
+    if (mv) {
+      hintFrom = mv.from;
+      if (tactics.hintLevel > 1) hintTo = mv.to;
+    }
   }
   if (hintLevel && expected && isMyTurn()) {
     const mv = findMove(expected);
@@ -245,7 +279,8 @@ function renderFreeHint() {
 }
 
 function renderHint() {
-  if (freePlay) renderFreeHint();
+  if (mode === 'tactics') renderTacticsHint();
+  else if (freePlay) renderFreeHint();
   else renderOpeningHint();
 }
 
@@ -257,7 +292,7 @@ function computeFreeHint() {
   }
   freeHint = 'pending';
   renderFreeHint();
-  setTimeout(() => {
+  later(() => {
     const ranked = rankMoves();
     const best = ranked[0].move;
     const alternative = ranked[1] && ranked[0].score - ranked[1].score <= 25 ? ranked[1].move : null;
@@ -271,14 +306,15 @@ function computeFreeHint() {
 
 function onSquareClick(square) {
   if (busy || !isMyTurn() || game.game_over()) return;
-  if (!freePlay && ply >= opening.moves.length) return;
+  if (mode === 'tactics' ? tactics.done : !freePlay && ply >= opening.moves.length) return;
   const target = targets.find((m) => m.to === square);
   if (selected && target) {
-    playLearnerMove(selected, square);
+    if (mode === 'tactics') playPuzzleMove(selected, square);
+    else playLearnerMove(selected, square);
     return;
   }
   const p = game.get(square);
-  if (p && p.color === opening.side) {
+  if (p && p.color === mySide()) {
     selected = square;
     targets = game.moves({ square, verbose: true });
   } else {
@@ -305,7 +341,7 @@ function playLearnerMove(from, to) {
     renderBotLine();
     busy = true;
     render();
-    setTimeout(playBotMove, 900);
+    later(playBotMove, 900);
     return;
   }
 
@@ -319,7 +355,7 @@ function playLearnerMove(from, to) {
     addLog('ok', () => `${no} ${san(m.san)}`, () => plyComment(i));
     ply++;
     render();
-    setTimeout(playOpponentBookMove, 650);
+    later(playOpponentBookMove, 650);
     return;
   }
 
@@ -337,7 +373,7 @@ function playLearnerMove(from, to) {
   addLog('no', () => `${no} ${san(m.san)}`, () => tm(reason));
   busy = true;
   render();
-  setTimeout(() => {
+  later(() => {
     game.undo();
     wrongSquare = null;
     busy = false;
@@ -386,7 +422,7 @@ function playBotMove() {
     gameOver();
     return;
   }
-  setTimeout(() => {
+  later(() => {
     const no = moveNumber();
     const m = game.move(botMove());
     busy = false;
@@ -499,7 +535,7 @@ function redoMove() {
       playBotMove();
     } else {
       render();
-      setTimeout(playOpponentBookMove, 400);
+      later(playOpponentBookMove, 400);
     }
     return true;
   }
@@ -512,6 +548,8 @@ function redoMove() {
 /* ---------- setup ---------- */
 
 function start(o) {
+  session++;
+  mode = 'openings';
   opening = o;
   game.reset();
   redoStack = [];
@@ -531,7 +569,7 @@ function start(o) {
   setFeedback('', () => t(side === 'w' ? 'start.white' : 'start.black'));
   renderStaticText();
   render();
-  if (side === 'b') setTimeout(playOpponentBookMove, 500);
+  if (side === 'b') later(playOpponentBookMove, 500);
 }
 
 function setLanguage(lang) {
@@ -549,6 +587,10 @@ document.querySelectorAll('.lang button').forEach((b) => {
 });
 
 $('hintB').onclick = () => {
+  if (mode === 'tactics') {
+    requestTacticsHint();
+    return;
+  }
   if (freePlay) {
     autoHint = !autoHint;
     renderStaticText();
@@ -565,7 +607,15 @@ $('hintB').onclick = () => {
   renderOpeningHint();
   render();
 };
-$('resetB').onclick = () => start(opening);
+$('resetB').onclick = () => (mode === 'tactics' ? startPuzzle(tactics.puzzle) : start(opening));
+$('nextB').onclick = () => startTactics();
+document.querySelectorAll('.modes button').forEach((b) => {
+  b.onclick = () => {
+    if (b.dataset.mode === mode) return;
+    if (b.dataset.mode === 'tactics') startTactics();
+    else start(opening);
+  };
+});
 $('undoB').onclick = () => takeBack();
 $('redoB').onclick = () => redoMove();
 $('playB').onclick = () => {
