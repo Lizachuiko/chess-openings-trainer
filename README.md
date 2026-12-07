@@ -22,8 +22,8 @@ No build step, no framework: plain HTML, CSS and JavaScript on top of [chess.js]
 - Two-step hints: first the piece and the idea, then the move with a breakdown
   (why, why this piece, why this square, what it gives, what comes next).
 - Free play against a minimax bot after the opening, with an engine hint explained in plain words.
-- Your last move and your opponent's last move stay highlighted; captures are marked on the board
-  and listed under it.
+- Your last move and your opponent's last move stay highlighted, each in its own colour; a capture is marked
+  on the board in the colour of the side that made it, and all captures are listed under the board.
 - Every square shows its name (e4, d5) in the corner, so you learn the coordinates as you play.
 - Take back and redo, one move at a time.
 - English and Russian interface with a toggle.

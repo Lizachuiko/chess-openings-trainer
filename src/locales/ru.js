@@ -75,8 +75,8 @@
     san: sanRu,
 
     app: { title: 'Шахматный тренажёр' },
-    legend: { mine: 'твой ход', opponent: 'ход соперника', hint: 'подсказка', captured: 'здесь взяли фигуру' },
-    board: { capturedHere: 'Здесь взяли фигуру' },
+    legend: { mine: 'твой ход', opponent: 'ход соперника', hint: 'подсказка', myCapture: 'твоё взятие', opponentCapture: 'взятие соперника' },
+    board: { capturedByMe: 'Твоё взятие', capturedByOpponent: 'Взятие соперника' },
     captures: { mine: 'Твои взятия:', opponent: 'Взятия соперника:' },
     button: {
       undo: '↶ Ход назад',
@@ -142,7 +142,7 @@
     bot: {
       thinking: 'Бот думает…',
       move: (p) => `<b>Ход бота: ${p.san}.</b>`,
-      took: (p) => `Взял ${YOUR[p.piece]} на ${p.square}, на поле красный значок.`,
+      took: (p) => `Взял ${YOUR[p.piece]} на ${p.square}, на поле оранжевый значок.`,
       check: 'Тебе шах, сначала защити короля.',
       underAttack: (p) => `Под ударом: ${p.targets.map((x) => `${NOM[x.piece]} на ${x.square}`).join(', ')}.`,
       castled: 'Бот рокировал.',
@@ -152,7 +152,7 @@
     opponent: {
       prefix: 'Соперник: ',
       took: (p) => `Соперник взял ${YOUR[p.piece]} на ${p.square}.`,
-      badge: (p) => `На поле ${p.square} красный значок показывает, какую фигуру взяли.`,
+      badge: (p) => `На поле ${p.square} оранжевый значок показывает, какую фигуру взяли.`,
     },
     over: {
       lost: 'Мат, бот выиграл. Посмотри в журнале, где был первый красный ход.',

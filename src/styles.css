@@ -19,7 +19,9 @@ button.on{background:var(--tx);color:var(--bg);border-color:var(--tx)}
 .dot::after{content:"";position:absolute;width:24%;height:24%;border-radius:50%;background:rgba(44,44,42,.25)}
 .cap::after{content:"";position:absolute;inset:5%;border-radius:50%;border:3px solid rgba(44,44,42,.25)}
 .pw{color:#fff;-webkit-text-stroke:1.3px #2c2c2a}.pb{color:#2c2c2a}
-.capb{position:absolute;right:2px;top:2px;min-width:calc(var(--c) * .36);height:calc(var(--c) * .36);padding:0 2px;box-sizing:border-box;border-radius:999px;background:#e24b4a;display:flex;align-items:center;justify-content:center;font-size:calc(var(--c) * .26);line-height:1;color:#fff;box-shadow:0 0 0 1.5px #fff;pointer-events:none}
+.capb{position:absolute;right:2px;top:2px;min-width:calc(var(--c) * .36);height:calc(var(--c) * .36);padding:0 2px;box-sizing:border-box;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:calc(var(--c) * .26);line-height:1;color:#fff;box-shadow:0 0 0 1.5px #fff;pointer-events:none}
+/* A capture is marked in the colour of the side that made it: blue for the learner, orange for the opponent. */
+.by-me{background:#4a98e0}.by-opp{background:#dd6b3d}
 .capb.cw{color:#fff;-webkit-text-stroke:.6px #2c2c2a}.capb.cb{color:#2c2c2a}
 .caps{font-size:13px;color:var(--tx2);margin:-6px 0 14px;display:flex;flex-wrap:wrap;gap:2px 14px}.caps b{font-weight:500;color:var(--tx)}.caps .g{font-size:18px;line-height:1;letter-spacing:1px}
 button:disabled{opacity:.4;cursor:default}
@@ -28,7 +30,8 @@ button:disabled{opacity:.4;cursor:default}
 .opp{background:#f8d6c9}.dk.opp{background:#eea98f}
 .legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--tx2);margin:-6px 0 14px}
 .legend span{display:inline-flex;align-items:center;gap:5px}
-.legend i{display:inline-block;width:12px;height:12px;border-radius:3px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px}.legend i.round,.caps i{border-radius:50%}
+.caps i{display:inline-block;width:10px;height:10px;margin-right:5px}
 .botl{font-size:14px;margin:0 0 8px;padding:10px 12px;border-radius:8px;border:1px solid var(--bd)}
 .fb.hb{background:var(--hb-bg);color:var(--hb)}
 .fb ul{margin:8px 0 0;padding-left:18px;display:grid;gap:5px}

@@ -139,8 +139,8 @@ function renderCaptures() {
   const theirs = taken(me === 'w' ? 'b' : 'w');
   $('captures').innerHTML =
     mine || theirs
-      ? `<span><b>${t('captures.mine')}</b> <span class="g">${mine || '—'}</span></span>` +
-        `<span><b>${t('captures.opponent')}</b> <span class="g">${theirs || '—'}</span></span>`
+      ? `<span><i class="by-me"></i><b>${t('captures.mine')}</b> <span class="g">${mine || '—'}</span></span>` +
+        `<span><i class="by-opp"></i><b>${t('captures.opponent')}</b> <span class="g">${theirs || '—'}</span></span>`
       : '';
 }
 
@@ -167,6 +167,8 @@ function render() {
   const recent = game.history({ verbose: true }).slice(-2);
   const myLast = recent.filter((x) => x.color === me).pop();
   const theirLast = recent.filter((x) => x.color !== me).pop();
+  const newest = recent[recent.length - 1];
+  const older = newest === myLast ? theirLast : myLast;
 
   let hintFrom = null;
   let hintTo = null;
@@ -198,8 +200,9 @@ function render() {
       const piece = rows[r][c];
       const cell = document.createElement('div');
       cell.className = 'sq ' + ((r + c) % 2 ? 'dk' : 'lt');
-      if (myLast && (name === myLast.from || name === myLast.to)) cell.classList.add('mine');
-      if (theirLast && (name === theirLast.from || name === theirLast.to)) cell.classList.add('opp');
+      // When both last moves touch a square (a recapture), the newer move owns its colour and badge.
+      const owner = [newest, older].find((m) => m && (name === m.from || name === m.to));
+      if (owner) cell.classList.add(owner === myLast ? 'mine' : 'opp');
       if (name === selected) cell.classList.add('sel');
       if (name === hintFrom || name === hintTo) cell.classList.add('hint');
       if (name === wrongSquare) cell.classList.add('bad');
@@ -210,14 +213,13 @@ function render() {
         s.textContent = GLYPH[piece.type] + '︎';
         cell.appendChild(s);
       }
-      for (const last of [myLast, theirLast]) {
-        if (last && last.captured && name === last.to) {
-          const badge = document.createElement('span');
-          badge.className = 'capb ' + (last.color === 'w' ? 'cb' : 'cw');
-          badge.textContent = GLYPH[last.captured] + '︎';
-          badge.title = t('board.capturedHere');
-          cell.appendChild(badge);
-        }
+      if (owner && owner.captured && name === owner.to) {
+        const byMe = owner === myLast;
+        const badge = document.createElement('span');
+        badge.className = `capb ${byMe ? 'by-me' : 'by-opp'} ${owner.color === 'w' ? 'cb' : 'cw'}`;
+        badge.textContent = GLYPH[owner.captured] + '\uFE0E';
+        badge.title = t(byMe ? 'board.capturedByMe' : 'board.capturedByOpponent');
+        cell.appendChild(badge);
       }
       cell.appendChild(squareLabel(name));
       cell.onclick = () => onSquareClick(name);

@@ -69,8 +69,8 @@
     san: (s) => s,
 
     app: { title: 'Chess Trainer' },
-    legend: { mine: 'your move', opponent: "opponent's move", hint: 'hint', captured: 'piece captured here' },
-    board: { capturedHere: 'A piece was captured here' },
+    legend: { mine: 'your move', opponent: "opponent's move", hint: 'hint', myCapture: 'you captured', opponentCapture: 'opponent captured' },
+    board: { capturedByMe: 'Your capture', capturedByOpponent: "Opponent's capture" },
     captures: { mine: 'Your captures:', opponent: "Opponent's captures:" },
     button: {
       undo: '↶ Take back',
@@ -136,7 +136,7 @@
     bot: {
       thinking: 'The bot is thinking…',
       move: (p) => `<b>Bot move: ${p.san}.</b>`,
-      took: (p) => `Took your ${PIECE[p.piece]} on ${p.square} (red badge on the square).`,
+      took: (p) => `Took your ${PIECE[p.piece]} on ${p.square} (orange badge on the square).`,
       check: 'You are in check: defend your king first.',
       underAttack: (p) => `Under attack: ${targets(p.targets)}.`,
       castled: 'The bot castled.',
@@ -146,7 +146,7 @@
     opponent: {
       prefix: 'Opponent: ',
       took: (p) => `Your opponent took your ${PIECE[p.piece]} on ${p.square}.`,
-      badge: (p) => `The red badge on ${p.square} shows which piece was taken.`,
+      badge: (p) => `The orange badge on ${p.square} shows which piece was taken.`,
     },
     over: {
       lost: 'Checkmate, the bot won. Look in the log for your first red move.',
