@@ -24,6 +24,7 @@ No build step, no framework: plain HTML, CSS and JavaScript on top of [chess.js]
 - Free play against a minimax bot after the opening, with an engine hint explained in plain words.
 - Your last move and your opponent's last move stay highlighted; captures are marked on the board
   and listed under it.
+- Every square shows its name (e4, d5) in the corner, so you learn the coordinates as you play.
 - Take back and redo, one move at a time.
 - English and Russian interface with a toggle.
 - Fixed-size board that fits a phone screen.

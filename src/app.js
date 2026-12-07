@@ -219,8 +219,7 @@ function render() {
           cell.appendChild(badge);
         }
       }
-      if (j === 0) cell.appendChild(coordinate(String(8 - r), 'left:3px;top:2px'));
-      if (i === 7) cell.appendChild(coordinate(FILES[c], 'right:3px;bottom:1px'));
+      cell.appendChild(squareLabel(name));
       cell.onclick = () => onSquareClick(name);
       board.appendChild(cell);
     }
@@ -231,11 +230,11 @@ function render() {
   $('redoB').disabled = busy || !redoStack.length;
 }
 
-function coordinate(text, css) {
+/* Every square carries its own name in the corner, so the learner does not have to count files and ranks. */
+function squareLabel(name) {
   const l = document.createElement('span');
   l.className = 'co';
-  l.style.cssText = css;
-  l.textContent = text;
+  l.textContent = name;
   return l;
 }
 
