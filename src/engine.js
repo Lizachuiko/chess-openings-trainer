@@ -253,6 +253,70 @@ function explainBotMove(m) {
  * { label: [key, params], text: [key, params] } items.
  * `alternative` is an optional second move of similar strength.
  */
+/*
+ * Why the book move `m` is not played with another piece. Says only what is certain: opening principles,
+ * the castling rule and what the book line itself does later. Returns [key, params] pairs for tm().
+ * `line` is the opening's move list and `index` the position of `m` in it.
+ */
+function otherPieceReasons(m, line, index) {
+  const color = m.color;
+  const legal = game.moves({ verbose: true });
+  const canMove = (square) => legal.some((x) => x.from === square && !isCastle(x));
+  const attacked = threats().map((x) => x.to);
+  const undeveloped = undevelopedPieces(color);
+  const rights = game.fen().split(' ')[2];
+
+  // Later book moves of this colour, keyed by the square the piece stands on now.
+  const later = {};
+  const changed = {};
+  let played = 0;
+  for (let i = index; i < line.length; i++) {
+    const x = game.move(line[i]);
+    if (!x) break;
+    played++;
+    if (i > index && x.color === color && !changed[x.from] && !later[x.from]) later[x.from] = x;
+    changed[x.to] = true;
+  }
+  while (played--) game.undo();
+
+  const others = [];
+  for (const file of FILES) {
+    for (let rank = 1; rank <= 8; rank++) {
+      const square = file + rank;
+      const p = game.get(square);
+      if (p && p.color === color && square !== m.from) others.push({ piece: p.type, square });
+    }
+  }
+  const atHome = (x) => undeveloped.some((u) => u.square === x.square);
+  const reasons = [];
+
+  const queen = others.find((x) => x.piece === 'q');
+  if (queen && canMove(queen.square) && !later[queen.square] && undeveloped.length) reasons.push(['others.queen']);
+
+  const comingLater = others
+    .filter((x) => later[x.square] && (x.piece === 'q' || atHome(x)))
+    .map((x) => ({ ...x, san: later[x.square].san }));
+  if (comingLater.length) reasons.push(['others.later', { pieces: comingLater }]);
+
+  const developed = others.filter((x) => isMinor(x.piece) && !atHome(x) && canMove(x.square) && !attacked.includes(x.square));
+  if (developed.length) reasons.push(['others.developed', { pieces: developed }]);
+
+  if (m.piece !== 'k') {
+    const king = others.find((x) => x.piece === 'k');
+    const castleLater = later[king.square] && isCastle(later[king.square]) ? later[king.square] : null;
+    const long = castleLater && castleLater.flags.includes('q');
+    const rookSquare = (long ? 'a' : 'h') + (color === 'w' ? '1' : '8');
+    const right = color === 'w' ? (long ? 'Q' : 'K') : long ? 'q' : 'k';
+    const anyRight = color === 'w' ? /[KQ]/.test(rights) : /[kq]/.test(rights);
+    const kingCould = anyRight && canMove(king.square);
+    const rookCould = rights.includes(right) && rookSquare !== m.from && canMove(rookSquare);
+    if (kingCould || rookCould) {
+      reasons.push(['others.castling', { king: kingCould, rook: rookCould ? rookSquare : null, san: castleLater ? castleLater.san : null }]);
+    }
+  }
+  return reasons;
+}
+
 function explainMove(m, alternative) {
   const color = m.color;
   const items = [];

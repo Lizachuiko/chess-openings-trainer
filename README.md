@@ -20,7 +20,9 @@ No build step, no framework: plain HTML, CSS and JavaScript on top of [chess.js]
 - Feedback after every move: the idea of the book move, a detailed "why", and an explanation of a mistake
   (hanging piece, early queen, edge pawns, moving the same piece twice and so on).
 - Two-step hints: first the piece and the idea, then the move with a breakdown
-  (why, why this piece, why this square, what it gives, what comes next).
+  (why, why this piece, why this square, what it gives, what comes next). Both steps also say why the move
+  is not played with another piece: too early for the queen, which pieces come out later in the same line,
+  which are already developed, and why the king and rook wait for castling.
 - Free play against a minimax bot after the opening, with an engine hint explained in plain words.
 - Your last move and your opponent's last move stay highlighted, each in its own colour; a capture is marked
   on the board in the colour of the side that made it, and all captures are listed under the board.

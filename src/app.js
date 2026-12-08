@@ -242,8 +242,10 @@ function squareLabel(name) {
 
 /* ---------- hints ---------- */
 
+const hintItem = (x) => `<li><b>${tm(x.label)}.</b> ${tm(x.text)}</li>`;
+
 function hintList(items) {
-  return '<ul>' + items.map((x) => `<li><b>${tm(x.label)}.</b> ${tm(x.text)}</li>`).join('') + '</ul>';
+  return '<ul>' + items.map(hintItem).join('') + '</ul>';
 }
 
 /* Opening phase: level 1 shows the piece and the idea, level 2 the move with a full explanation. */
@@ -256,14 +258,18 @@ function renderOpeningHint() {
     return;
   }
   box.hidden = false;
+  const reasons = otherPieceReasons(mv, opening.moves, ply);
+  const others = reasons.length ? { label: ['label.whyNotOthers'], text: ['raw', '<ul>' + reasons.map((r) => `<li>${tm(r)}</li>`).join('') + '</ul>'] } : null;
   if (hintLevel === 1) {
-    box.innerHTML = t('hint.step1', { square: mv.from, idea: plyComment(ply) });
+    box.innerHTML = t('hint.step1', { square: mv.from, idea: plyComment(ply), others: others ? hintItem(others) : '' });
     return;
   }
   const items = [{ label: ['label.why'], text: ['raw', plyExplanation(ply)] }];
   for (const x of explainMove(mv, null)) {
     if (!['label.why', 'label.alternative'].includes(x.label[0])) items.push(x);
   }
+  // "Why not another piece" goes right after "why this piece", or after "why" when that item is absent.
+  if (others) items.splice(items.findIndex((x) => x.label[0] === 'label.whyPiece') + 1 || 1, 0, others);
   box.innerHTML = t('hint.head', { san: san(expected) }) + hintList(items);
 }
 

@@ -5,6 +5,7 @@
   const list = (items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
   const targets = (xs) => list(xs.map((x) => `the ${PIECE[x.piece]} on ${x.square}`));
   const pieces = (xs) => list(xs.map((x) => `the ${x.square} ${PIECE[x.piece]}`));
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
   const THEMES = {
     all: {
@@ -159,15 +160,31 @@
       head: (p) => `<b>Hint: ${p.san}</b> · highlighted in green`,
       step1: (p) =>
         `<b>Hint 1 of 2:</b> move the piece on ${p.square}, highlighted in green.` +
-        `<ul><li><b>Idea.</b> ${p.idea}</li><li><b>Think.</b> Which square makes that happen? If you are stuck, press “Hint” again.</li></ul>`,
+        `<ul><li><b>Idea.</b> ${p.idea}</li>${p.others}<li><b>Think.</b> Which square makes that happen? If you are stuck, press “Hint” again.</li></ul>`,
     },
     label: {
       why: 'Why',
       whyPiece: (p) => `Why the ${PIECE[p.piece]}`,
       whySquare: (p) => `Why ${p.square}`,
+      whyNotOthers: 'Why not another piece',
       gives: 'What it gives',
       next: 'Next',
       alternative: 'Also good',
+    },
+    others: {
+      queen: 'Too early for the queen: an early queen gets attacked by knights and bishops, and your opponent develops while you retreat.',
+      later: (p) =>
+        `${cap(targets(p.pieces))} ${p.pieces.length > 1 ? 'come' : 'comes'} out later: in this line that is ${list(p.pieces.map((x) => x.san))}.`,
+      developed: (p) =>
+        `${cap(targets(p.pieces))} ${p.pieces.length > 1 ? 'are' : 'is'} already in play. ` +
+        'In the opening you move a piece twice only when it is attacked or can win something.',
+      castling: (p) => {
+        let s;
+        if (p.king && p.rook) s = `The king and the ${p.rook} rook wait for castling: once either has moved, you cannot castle with it.`;
+        else if (p.king) s = 'The king waits for castling: once it has moved, you cannot castle.';
+        else s = `The ${p.rook} rook waits for castling: once it has moved, you cannot castle with it.`;
+        return p.san ? `${s} Castling comes later in this line (${p.san}).` : s;
+      },
     },
     explain: {
       mate: 'This move is checkmate.',

@@ -169,6 +169,30 @@ test('taking back past the end of the line returns to opening mode, redo goes ba
   assert.strictEqual(run(ctx, 'freePlay'), true);
 });
 
+test('the opening hint says why the move is not played with another piece', () => {
+  const ctx = makeContext('?lang=en');
+  // London System before 6.Nbd2: the queen, the f1 bishop, two developed pieces, the king and the h1 rook can all move.
+  const result = JSON.parse(run(ctx, `(() => {
+    opening = OPENINGS.find((o) => o.id === 'london'); start(opening);
+    for (const m of opening.moves.slice(0, 10)) game.move(m);
+    ply = 10;
+    const before = game.fen();
+    const reasons = otherPieceReasons(findMove('Nbd2'), opening.moves, ply);
+    const html = {};
+    for (const level of [1, 2]) { hintLevel = level; renderOpeningHint(); html[level] = document.getElementById('hintBox').innerHTML; }
+    return JSON.stringify({ reasons, html, unchanged: game.fen() === before });
+  })()`));
+  assert(result.unchanged, 'looking ahead in the line must not change the position');
+  assert.deepStrictEqual(result.reasons.map((r) => r[0]), ['others.queen', 'others.later', 'others.developed', 'others.castling']);
+  assert.deepStrictEqual(result.reasons[1][1].pieces, [{ piece: 'b', square: 'f1', san: 'Bd3' }]);
+  assert.deepStrictEqual(result.reasons[2][1].pieces.map((x) => x.square), ['f3', 'f4']);
+  assert.deepStrictEqual(result.reasons[3][1], { king: true, rook: 'h1', san: null });
+  for (const level of [1, 2]) {
+    assert(result.html[level].includes('Why not another piece'), 'hint ' + level + ' has no comparison with other pieces');
+    assert(/Too early for the queen/.test(result.html[level]), result.html[level]);
+  }
+});
+
 test('opponent capture is reported in feedback and switching language re-renders it', () => {
   const ctx = makeContext();
   run(ctx, `opening = OPENINGS[4]; start(opening);`);
