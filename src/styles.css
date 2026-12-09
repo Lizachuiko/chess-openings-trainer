@@ -55,3 +55,6 @@ h1{font-size:17px;font-weight:600;margin:0 0 2px}
 .modes{display:flex;gap:0;margin:0 0 12px;border:1px solid var(--bd2);border-radius:10px;overflow:hidden}
 .modes button{flex:1;border:0;border-radius:0;padding:7px 10px;font-size:14px}
 .modes button+button{border-left:1px solid var(--bd2)}
+.sides{display:inline-flex;margin:0 0 12px;border:1px solid var(--bd2);border-radius:8px;overflow:hidden}.sides[hidden]{display:none}
+.sides button{border:0;border-radius:0;padding:5px 12px;font-size:13px}
+.sides button+button{border-left:1px solid var(--bd2)}

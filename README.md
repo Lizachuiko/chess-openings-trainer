@@ -11,8 +11,9 @@ No build step, no framework: plain HTML, CSS and JavaScript on top of [chess.js]
 
 ## Features
 
-- Six openings: Italian Game, Ruy Lopez, Queen's Gambit, London System (as White),
-  Sicilian Defense and Caro-Kann Defense (as Black).
+- Six openings: Italian Game, Ruy Lopez, Queen's Gambit, London System, Sicilian Defense and Caro-Kann Defense.
+  A "Play White / Play Black" switch lets you train every line from either side, with its own idea,
+  move comments and explanations for each colour. The choice is remembered in the browser.
 - 477 tactics puzzles in eight themes: hanging piece, fork, pin, skewer, discovered attack, back-rank mate,
   mate in 1 and mate in 2, rated 400 to 1500. The next puzzle is picked near your level, which goes up after a clean
   solve and down after a mistake or a hint. Progress is saved in the browser.
@@ -83,7 +84,7 @@ npm install
 npm test
 ```
 
-The tests load the scripts into a Node VM with a small DOM stub and check every opening line,
+The tests load the scripts into a Node VM with a small DOM stub and check every opening line from both sides,
 both hint levels in both languages, locale key parity, take back / redo, capture messages,
 and that every puzzle can be solved through the UI flow with a clean explanation.
 

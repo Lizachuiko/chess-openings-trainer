@@ -87,25 +87,30 @@ test('every key of the English locale exists in Russian', () => {
 });
 
 for (const lang of ['en', 'ru']) {
-  test(`[${lang}] every opening is legal and every learner move has comments, details and both hint levels`, () => {
+  test(`[${lang}] every opening is legal from both sides and every learner move has comments, details and both hint levels`, () => {
     const ctx = makeContext('?lang=' + lang);
     const problems = run(ctx, `(() => {
       const out = [];
-      for (const o of OPENINGS) {
-        opening = o; game.reset(); ply = 0; freePlay = false;
-        if (openingText('moves').length !== o.moves.length) out.push(o.id + ': comment count');
+      for (const side of ['w', 'b']) for (const o of OPENINGS) {
+        const tag = o.id + ' as ' + side + ' ';
+        playAs = side; opening = o; game.reset(); ply = 0; freePlay = false;
+        if (!openingText('idea')) out.push(tag + 'no idea');
+        if (openingText('moves').length !== o.moves.length) out.push(tag + 'comment count');
+        const used = {};
         while (ply < o.moves.length) {
           if (isMyTurn()) {
-            if (!plyDetail(ply)) out.push(o.id + ' ' + o.moves[ply] + ': no details');
+            if (!plyDetail(ply)) out.push(tag + o.moves[ply] + ': no details');
+            used[o.moves[ply]] = true;
             for (const level of [1, 2]) {
               hintLevel = level; renderOpeningHint();
               const html = document.getElementById('hintBox').innerHTML;
-              if (/undefined|NaN|\\[object/.test(html) || !html) out.push(o.id + ' ' + o.moves[ply] + ': hint ' + level);
+              if (/undefined|NaN|\\[object/.test(html) || !html) out.push(tag + o.moves[ply] + ': hint ' + level);
             }
           }
-          if (!game.move(o.moves[ply])) { out.push(o.id + ' illegal ' + o.moves[ply]); break; }
+          if (!game.move(o.moves[ply])) { out.push(tag + 'illegal ' + o.moves[ply]); break; }
           ply++;
         }
+        for (const san of Object.keys(openingText('details'))) if (!used[san]) out.push(tag + san + ': details for a move this side never plays');
       }
       return out;
     })()`);
@@ -129,9 +134,35 @@ for (const lang of ['en', 'ru']) {
   });
 }
 
+test('the side switch restarts the opening from the other colour and is remembered', () => {
+  const ctx = makeContext();
+  assert.strictEqual(run(ctx, 'playAs'), 'w');
+  run(ctx, `start(OPENINGS[0]); setSide('b');`); // Italian Game as Black
+  assert.strictEqual(run(ctx, 'mySide()'), 'b');
+  assert.strictEqual(run(ctx, `game.history().join(' ')`), '');
+  ctx.flush();
+  assert.strictEqual(run(ctx, `game.history().join(' ')`), 'e4', 'White moves first when the learner is Black');
+  assert.strictEqual(run(ctx, 'isMyTurn()'), true);
+  assert.strictEqual(run(ctx, `localStorage.getItem(SIDE_STORAGE_KEY)`), 'b');
+  // Black's whole line can be played through the UI, and the line ends after the learner's last move.
+  let learnerMoves = 0;
+  while (run(ctx, 'ply < opening.moves.length')) {
+    assert.strictEqual(run(ctx, 'game.turn()'), 'b', 'the opponent must have answered before the next learner move');
+    run(ctx, `(() => { const m = findMove(opening.moves[ply]); playLearnerMove(m.from, m.to); })()`);
+    learnerMoves++;
+    ctx.flush();
+  }
+  assert.strictEqual(learnerMoves, 6);
+  assert.strictEqual(run(ctx, 'mistakes'), 0);
+  assert.strictEqual(run(ctx, `game.history().join(' ')`), run(ctx, `OPENINGS[0].moves.join(' ')`));
+  run(ctx, `setSide('w')`);
+  assert.strictEqual(run(ctx, 'isMyTurn()'), true);
+  assert.strictEqual(run(ctx, `game.history().length`), 0);
+});
+
 test('take back steps one ply at a time and redo restores it', () => {
   const ctx = makeContext();
-  run(ctx, `opening = OPENINGS[4]; start(opening);`); // Sicilian, learner is Black
+  run(ctx, `playAs = 'b'; opening = OPENINGS[4]; start(opening);`); // Sicilian, learner is Black
   ctx.flush();
   const history = () => run(ctx, `game.history().join(' ')`);
   assert.strictEqual(history(), 'e4');
@@ -189,13 +220,13 @@ test('the opening hint says why the move is not played with another piece', () =
   assert.deepStrictEqual(result.reasons[3][1], { king: true, rook: 'h1', san: null });
   for (const level of [1, 2]) {
     assert(result.html[level].includes('Why not another piece'), 'hint ' + level + ' has no comparison with other pieces');
-    assert(/Too early for the queen/.test(result.html[level]), result.html[level]);
+    assert(/The queen usually comes out after/.test(result.html[level]), result.html[level]);
   }
 });
 
 test('opponent capture is reported in feedback and switching language re-renders it', () => {
   const ctx = makeContext();
-  run(ctx, `opening = OPENINGS[4]; start(opening);`);
+  run(ctx, `playAs = 'b'; opening = OPENINGS[4]; start(opening);`);
   ctx.flush();
   run(ctx, `for (const m of opening.moves.slice(1, 6)) game.move(m); ply = 6; playOpponentBookMove();`);
   const en = ctx.el('feedback').innerHTML;

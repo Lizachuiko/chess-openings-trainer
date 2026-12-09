@@ -10,9 +10,12 @@ const san = (s) => t('san', s);
 
 /* ---------- state ---------- */
 
+const SIDE_STORAGE_KEY = 'chess-openings-trainer.side';
+
 let mode = 'openings'; // 'openings' | 'tactics'
 let session = 0; // bumped on every restart so stale timers do nothing
 let opening = OPENINGS[0];
+let playAs = loadSide(); // 'w' | 'b': the colour the learner plays in every opening
 let ply = 0; // index of the next expected move in the opening line
 let selected = null; // square of the selected piece
 let targets = []; // legal moves of the selected piece
@@ -30,9 +33,32 @@ let feedback = { kind: '', html: () => '' };
 let botLine = null; // () => html
 let logEntries = []; // { kind, label: () => text, text: () => html }
 
+/* ---------- side switch ---------- */
+
+function loadSide() {
+  try {
+    return window.localStorage.getItem(SIDE_STORAGE_KEY) === 'b' ? 'b' : 'w';
+  } catch (e) {
+    return 'w'; // storage can be unavailable (private mode, sandboxed frames)
+  }
+}
+
+/* Switches the learner's colour and restarts the current opening from that side. */
+function setSide(side) {
+  if (side === playAs && mode === 'openings') return;
+  playAs = side;
+  try {
+    window.localStorage.setItem(SIDE_STORAGE_KEY, side);
+  } catch (e) {
+    /* ignore: the switch still works for this page view */
+  }
+  start(opening);
+}
+
 /* ---------- opening texts ---------- */
 
-const openingText = (field) => t(`openings.${opening.id}.${field}`);
+/* The name is shared; the idea, move comments and details are written separately for each colour. */
+const openingText = (field) => t(field === 'name' ? `openings.${opening.id}.name` : `openings.${opening.id}.${playAs}.${field}`);
 const plyComment = (i) => (openingText('moves') || [])[i] || '';
 const plyDetail = (i) => (openingText('details') || {})[opening.moves[i]] || '';
 /* The fullest explanation available: the detailed text already covers the short comment, so never show both. */
@@ -59,7 +85,7 @@ function addLog(kind, label, text) {
   renderLog();
 }
 
-const mySide = () => (mode === 'tactics' ? tactics.puzzle.side : opening.side);
+const mySide = () => (mode === 'tactics' ? tactics.puzzle.side : playAs);
 const isMyTurn = () => game.turn() === mySide();
 const whoMoved = (m) => t(m.color === mySide() ? 'who.mine' : 'who.opponent');
 
@@ -81,7 +107,9 @@ function renderStaticText() {
   });
   document.querySelectorAll('.lang button').forEach((b) => b.classList.toggle('on', b.dataset.lang === currentLang));
   document.querySelectorAll('.modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
+  document.querySelectorAll('.sides button').forEach((b) => b.classList.toggle('on', b.dataset.side === playAs));
   const inTactics = mode === 'tactics';
+  $('sides').hidden = inTactics;
   for (const id of ['undoB', 'redoB']) $(id).hidden = inTactics;
   $('nextB').hidden = !inTactics;
   if (inTactics) {
@@ -153,7 +181,7 @@ function renderProgress() {
     $('progress').textContent = t('progress.free', { mistakes });
     return;
   }
-  const mine = (k) => (opening.side === 'w') === (k % 2 === 0);
+  const mine = (k) => (playAs === 'w') === (k % 2 === 0);
   const total = opening.moves.filter((_, k) => mine(k)).length;
   const done = opening.moves.slice(0, ply).filter((_, k) => mine(k)).length;
   $('progress').textContent = t('progress.opening', { done, total, mistakes });
@@ -572,7 +600,7 @@ function start(o) {
   renderLog();
   $('hintBox').hidden = true;
   $('playB').hidden = true;
-  const side = o.side;
+  const side = playAs;
   setFeedback('', () => t(side === 'w' ? 'start.white' : 'start.black'));
   renderStaticText();
   render();
@@ -622,6 +650,9 @@ document.querySelectorAll('.modes button').forEach((b) => {
     if (b.dataset.mode === 'tactics') startTactics();
     else start(opening);
   };
+});
+document.querySelectorAll('.sides button').forEach((b) => {
+  b.onclick = () => setSide(b.dataset.side);
 });
 $('undoB').onclick = () => takeBack();
 $('redoB').onclick = () => redoMove();
