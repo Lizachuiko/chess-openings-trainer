@@ -9,7 +9,8 @@ button{font:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transp
 button:focus-visible{outline:2px solid var(--tx);outline-offset:2px}
 button{font-size:13px;color:var(--tx);background:transparent;border:1px solid var(--bd2);border-radius:8px;padding:5px 11px;cursor:pointer}
 button:hover{background:var(--nb)}
-button.on{background:var(--tx);color:var(--bg);border-color:var(--tx)}
+button.on,button.primary{background:var(--tx);color:var(--bg);border-color:var(--tx)}
+button.primary{flex-basis:100%;padding:9px 11px;font-size:14px}
 .ops{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
 .bwrap{overflow-x:auto;margin:0 0 14px}
 .board{--c:min(52px,calc((100vw - 32px) / 8));display:grid;grid-template-columns:repeat(8,var(--c));grid-template-rows:repeat(8,var(--c));width:calc(var(--c) * 8);min-width:calc(var(--c) * 8);height:calc(var(--c) * 8);touch-action:manipulation;-webkit-tap-highlight-color:transparent;flex:none;border-radius:6px;overflow:hidden;user-select:none;margin:0 0 14px}
@@ -53,7 +54,7 @@ h1{font-size:17px;font-weight:600;margin:0 0 2px}
 .lang button{border:0;border-radius:0;padding:3px 10px;font-size:12px}
 .lang button+button{border-left:1px solid var(--bd2)}
 .modes{display:flex;gap:0;margin:0 0 12px;border:1px solid var(--bd2);border-radius:10px;overflow:hidden}
-.modes button{flex:1;border:0;border-radius:0;padding:7px 10px;font-size:14px}
+.modes button{flex:1 1 auto;min-width:0;border:0;border-radius:0;padding:7px 4px;font-size:13px;white-space:nowrap}
 .modes button+button{border-left:1px solid var(--bd2)}
 .sides{display:inline-flex;margin:0 0 12px;border:1px solid var(--bd2);border-radius:8px;overflow:hidden}.sides[hidden]{display:none}
 .sides button{border:0;border-radius:0;padding:5px 12px;font-size:13px}

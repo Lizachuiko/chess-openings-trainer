@@ -94,6 +94,23 @@ function rankMoves() {
   return ranked.sort((a, b) => b.score - a.score);
 }
 
+/*
+ * Free play: how the move from -> to compares with the best move of `ranked` (rankMoves() of the current position,
+ * before the move is made). Says something only when the search is sure:
+ *   { only: true }                 the move is the best one and every other move is clearly weaker;
+ *   { better: san, why: [key, p] } another move is clearly stronger, with the reason from explainMove.
+ * Returns null otherwise: in a quiet position a shallow search cannot tell good moves apart.
+ */
+function compareWithBest(ranked, from, to) {
+  const CLEARLY = 150; // one and a half pawns
+  const best = ranked[0];
+  const mine = ranked.find((x) => x.move.from === from && x.move.to === to && (!x.move.promotion || x.move.promotion === 'q'));
+  if (!mine) return null;
+  if (mine === best) return ranked[1] && best.score - ranked[1].score >= CLEARLY ? { only: true } : null;
+  if (best.score - mine.score < CLEARLY) return null;
+  return { better: best.move.san, why: explainMove(best.move, null)[0].text };
+}
+
 /* ---------- tactics ---------- */
 
 /* Called right after a move: can the side to move win the piece on `square` for free? */
@@ -402,24 +419,42 @@ function explainMove(m, alternative) {
  * Facts about a solved puzzle, for the explanation shown afterwards.
  * `uciMoves[0]` is the opponent's move, `uciMoves[1]` the learner's key move.
  */
-function puzzleSummary(fen, uciMoves, side) {
+function puzzleSummary(fen, uciMoves, side, alt = '', after = '') {
   const probe = new Chess();
   probe.load(fen);
   const play = (uci) => probe.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
   play(uciMoves[0]);
+  // What the opponent was about to win before the key move (pawns left out, as below).
+  const opponent = side === 'w' ? 'b' : 'w';
+  const asIfToMove = (color) => {
+    const parts = probe.fen().split(' ');
+    parts[1] = color;
+    parts[3] = '-';
+    const copy = new Chess();
+    return copy.load(parts.join(' ')) ? copy : null;
+  };
+  const opponentToMove = probe.in_check() ? null : asIfToMove(opponent);
+  const pending = opponentToMove ? asTargets(winningCaptures(opponentToMove)).filter((x) => x.piece !== 'p') : [];
+  // The best move other than the key move, found by Stockfish offline (see scripts/annotate_puzzles.py).
+  let other = null;
+  const otherMove = alt && play(alt.slice(0, -1));
+  if (otherMove) {
+    other = { san: otherMove.san, kind: alt.slice(-1) };
+    probe.undo();
+  }
   const key = play(uciMoves[1]);
   const check = probe.in_check();
   const mateAtOnce = probe.in_checkmate();
 
   // What the learner would win next if the opponent did nothing about it.
   let threatsAfterKey = [];
+  let parried = []; // threats of the opponent that the key move removed
   if (!mateAtOnce) {
-    const parts = probe.fen().split(' ');
-    parts[1] = side;
-    parts[3] = '-';
-    const again = new Chess();
+    const again = asIfToMove(side);
     // Pawns are left out: they are rarely the point of a puzzle and only blur the explanation.
-    if (again.load(parts.join(' '))) threatsAfterKey = asTargets(winningCaptures(again)).filter((x) => x.piece !== 'p');
+    if (again) threatsAfterKey = asTargets(winningCaptures(again)).filter((x) => x.piece !== 'p');
+    const stillThere = winningCaptures(probe).map((x) => x.to);
+    parried = pending.filter((x) => !stillThere.includes(x.square));
   }
 
   const won = key.captured ? [key.captured] : [];
@@ -434,14 +469,49 @@ function puzzleSummary(fen, uciMoves, side) {
       if (m.promotion) promoted = m.promotion;
     }
   }
+  // Equal pieces that changed hands are a trade, not a win and a loss.
+  const given = lost.slice();
+  const gained = [];
+  const traded = [];
+  for (const piece of won) {
+    const at = given.indexOf(piece);
+    if (at < 0) gained.push(piece);
+    else {
+      given.splice(at, 1);
+      traded.push(piece);
+    }
+  }
+
+  // What follows the line, also from Stockfish: "uci uci ...:outcome".
+  let next = null;
+  const [sequence, outcome] = after.split(':');
+  if (outcome) {
+    const copy = new Chess();
+    copy.load(probe.fen());
+    const moves = [];
+    let last = null;
+    for (const uci of sequence ? sequence.split(' ') : []) {
+      last = copy.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+      if (!last) break;
+      moves.push({ san: last.san, mine: last.color === side });
+    }
+    if (last || !sequence) next = { moves, outcome, promoted: (last && last.promotion) || null };
+  }
+
   return {
     san: key.san,
     piece: key.piece,
     square: key.to,
     captured: key.captured || null,
+    traded,
+    gained,
+    given,
+    alt: other,
+    after: next,
     check,
     mateAtOnce,
     threats: threatsAfterKey,
+    parried,
     won,
     lost,
     promoted,

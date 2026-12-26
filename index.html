@@ -18,6 +18,8 @@
   <div class="modes" role="group">
     <button type="button" data-mode="openings" data-i18n="mode.openings"></button>
     <button type="button" data-mode="tactics" data-i18n="mode.tactics"></button>
+    <button type="button" data-mode="middlegame" data-i18n="mode.middlegame"></button>
+    <button type="button" data-mode="endgame" data-i18n="mode.endgame"></button>
   </div>
   <div class="sides" id="sides" role="group">
     <button type="button" data-side="w" data-i18n="side.white"></button>
@@ -40,11 +42,11 @@
   <div class="fb hb" id="hintBox" hidden></div>
   <p class="meta" id="progress"></p>
   <div class="btns">
+    <button type="button" id="playB" class="primary" data-i18n="button.play" hidden></button>
     <button type="button" id="undoB" data-i18n="button.undo"></button>
     <button type="button" id="redoB" data-i18n="button.redo"></button>
     <button type="button" id="hintB"></button>
     <button type="button" id="resetB" data-i18n="button.reset"></button>
-    <button type="button" id="playB" data-i18n="button.play" hidden></button>
     <button type="button" id="nextB" data-i18n="button.next" hidden></button>
   </div>
   <p class="sub" data-i18n="logTitle"></p>
@@ -58,6 +60,7 @@
 <script src="src/i18n.js"></script>
 <script src="src/openings.js"></script>
 <script src="src/engine.js"></script>
+<script src="src/coach.js"></script>
 <script src="src/puzzles.js"></script>
 <script src="src/tactics.js"></script>
 <script src="src/app.js"></script>

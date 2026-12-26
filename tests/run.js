@@ -11,7 +11,7 @@ const { Chess } = require('chess.js');
 
 const root = path.resolve(__dirname, '..');
 const CYRILLIC = /[\u0400-\u04FF]/;
-const SCRIPTS = ['src/locales/en.js', 'src/locales/ru.js', 'src/i18n.js', 'src/openings.js', 'src/engine.js', 'src/puzzles.js', 'src/tactics.js', 'src/app.js'];
+const SCRIPTS = ['src/locales/en.js', 'src/locales/ru.js', 'src/i18n.js', 'src/openings.js', 'src/engine.js', 'src/coach.js', 'src/puzzles.js', 'src/tactics.js', 'src/app.js'];
 
 function element() {
   return {
@@ -22,7 +22,45 @@ function element() {
   };
 }
 
-function makeContext(search = '') {
+/*
+ * A stand-in for the Stockfish worker: answers UCI commands with the lines `engine(fen)` returns,
+ * [{ uci, cp, pv }] best first.
+ */
+function fakeWorker(engine) {
+  return class {
+    postMessage(command) {
+      const say = (line) => Promise.resolve().then(() => this.onmessage({ data: line }));
+      if (command === 'uci') say('uciok');
+      else if (command.startsWith('setoption name MultiPV value ')) this.lines = Number(command.split(' ').pop());
+      else if (command.startsWith('position fen ')) this.fen = command.slice('position fen '.length);
+      else if (command.startsWith('go ')) {
+        const found = engine(this.fen).slice(0, this.lines);
+        found.forEach((x, i) => say(`info depth 12 seldepth 14 multipv ${i + 1} score cp ${x.cp} nodes 1 pv ${x.pv.join(' ')}`));
+        say(`bestmove ${found.length ? found[0].uci : '(none)'}`);
+      }
+    }
+    terminate() {}
+  };
+}
+
+/* Every legal move with a made-up but repeatable score. */
+function fakeEngine(fen) {
+  const probe = new Chess(fen);
+  const hash = (s) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7);
+  const uciOf = (m) => m.from + m.to + (m.promotion || '');
+  return probe
+    .moves({ verbose: true })
+    .map((m) => {
+      probe.move(m);
+      const reply = probe.moves({ verbose: true })[0];
+      probe.undo();
+      return { uci: uciOf(m), cp: (hash(fen + uciOf(m)) % 600) - 300, pv: reply ? [uciOf(m), uciOf(reply)] : [uciOf(m)] };
+    })
+    .sort((a, b) => b.cp - a.cp);
+}
+
+/* `engine`: when given, the context has Blob, URL and Worker, so the coach loads and uses it. */
+function makeContext(search = '', engine = null) {
   const elements = {};
   const timers = [];
   const storage = {};
@@ -39,10 +77,24 @@ function makeContext(search = '') {
     localStorage: { getItem: (k) => storage[k] ?? null, setItem: (k, v) => { storage[k] = String(v); } },
     setTimeout: (fn) => timers.push(fn),
   };
+  if (engine) {
+    Object.assign(context, {
+      Blob: class {},
+      URL: { createObjectURL: () => 'blob:engine' },
+      Worker: fakeWorker(engine),
+    });
+  }
   context.window = context;
   vm.createContext(context);
   for (const file of SCRIPTS) vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context, { filename: file });
   context.flush = () => { while (timers.length) timers.shift()(); };
+  // Run timers and pending promises until nothing is left to do.
+  context.settle = async () => {
+    for (let i = 0; i < 12; i++) {
+      context.flush();
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+  };
   context.el = (id) => elements[id];
   return context;
 }
@@ -52,15 +104,11 @@ const run = (ctx, code) => {
   const value = vm.runInContext(code, ctx);
   return value && typeof value === 'object' ? JSON.parse(JSON.stringify(value)) : value;
 };
-let passed = 0;
-function test(name, fn) {
-  fn();
-  passed++;
-  console.log('ok -', name);
-}
+const tests = [];
+const test = (name, fn) => tests.push({ name, fn });
 
 test('source files outside locales contain no Cyrillic', () => {
-  for (const file of ['index.html', 'src/i18n.js', 'src/openings.js', 'src/engine.js', 'src/puzzles.js', 'src/tactics.js', 'src/app.js', 'src/styles.css', 'src/locales/en.js', 'tests/run.js', 'scripts/bundle.js', 'README.md']) {
+  for (const file of ['index.html', 'src/i18n.js', 'src/openings.js', 'src/engine.js', 'src/coach.js', 'src/puzzles.js', 'src/tactics.js', 'src/app.js', 'src/styles.css', 'src/locales/en.js', 'tests/run.js', 'scripts/bundle.js', 'README.md']) {
     assert(!CYRILLIC.test(fs.readFileSync(path.join(root, file), 'utf8')), file);
   }
 });
@@ -244,8 +292,7 @@ for (const lang of ['en', 'ru']) {
     assert(total > 400, 'puzzle set is unexpectedly small');
     const problems = [];
     for (let i = 0; i < total; i++) {
-      run(ctx, `(() => { const [id, fen, moves, rating, theme] = PUZZLES[${i}];
-        startPuzzle({ id, fen, moves: moves.split(' '), rating, theme, side: fen.split(' ')[1] === 'w' ? 'b' : 'w' }); })()`);
+      run(ctx, `startPuzzle(toPuzzle(PUZZLES[${i}]))`);
       ctx.flush();
       for (let guard = 0; guard < 6 && !run(ctx, 'tactics.done'); guard++) {
         run(ctx, `(() => { requestTacticsHint(); requestTacticsHint();
@@ -254,7 +301,13 @@ for (const lang of ['en', 'ru']) {
       }
       const html = ctx.el('feedback').innerHTML;
       const id = run(ctx, 'tactics.puzzle.id');
+      const [alt, after] = run(ctx, '[tactics.puzzle.alt, tactics.puzzle.after]');
+      const summary = run(ctx, 'tactics.summary') || {};
       if (!run(ctx, 'tactics.done')) problems.push(id + ': not solved');
+      else if (alt && !summary.alt) problems.push(id + ': the alternative move is not legal');
+      else if (after.includes(':') && (!summary.after || summary.after.moves.length !== after.split(':')[0].split(' ').filter(Boolean).length)) {
+        problems.push(id + ': the continuation is not legal');
+      }
       else if (/undefined|NaN|\[object|themes\.|tactics\./.test(html)) problems.push(id + ': ' + html);
       else if (lang === 'en' && CYRILLIC.test(html)) problems.push(id + ': Cyrillic in English text');
     }
@@ -264,11 +317,10 @@ for (const lang of ['en', 'ru']) {
 
 test('a wrong puzzle move is rolled back, lowers the level and still lets the learner finish', () => {
   const ctx = makeContext();
-  run(ctx, `(() => { const [id, fen, moves, rating, theme] = PUZZLES.find((p) => p[4] === 'mateIn1');
-    startPuzzle({ id, fen, moves: moves.split(' '), rating, theme, side: fen.split(' ')[1] === 'w' ? 'b' : 'w' }); })()`);
+  run(ctx, `startPuzzle(toPuzzle(PUZZLES.find((p) => p[4] === 'mateIn1')))`);
   ctx.flush();
   const before = run(ctx, 'game.fen()');
-  const level = run(ctx, 'tactics.progress.level');
+  const level = run(ctx, 'tactics.progress.levels.tactics');
   run(ctx, `(() => { const key = tactics.puzzle.moves[1];
     const wrong = game.moves({ verbose: true }).find((m) => m.from + m.to !== key.slice(0, 4) && !m.san.includes('#'));
     playPuzzleMove(wrong.from, wrong.to); })()`);
@@ -277,7 +329,7 @@ test('a wrong puzzle move is rolled back, lowers the level and still lets the le
   assert.strictEqual(run(ctx, 'game.fen()'), before);
   run(ctx, `(() => { const u = tactics.puzzle.moves[1]; playPuzzleMove(u.slice(0, 2), u.slice(2, 4)); })()`);
   assert.strictEqual(run(ctx, 'tactics.done'), true);
-  assert.strictEqual(run(ctx, 'tactics.progress.level'), Math.max(400, level - 20));
+  assert.strictEqual(run(ctx, 'tactics.progress.levels.tactics'), Math.max(400, level - 20));
 });
 
 test('timers from the previous mode do nothing after switching', () => {
@@ -291,4 +343,105 @@ test('timers from the previous mode do nothing after switching', () => {
   assert.strictEqual(run(ctx, 'game.history().length'), 0);
 });
 
-console.log(`\n${passed} checks passed`);
+test('the three puzzle sections keep their own themes, last theme and level', () => {
+  const ctx = makeContext();
+  ctx.localStorage.setItem('chess-openings-trainer.tactics', JSON.stringify({ level: 730, solved: {} }));
+  const upgraded = run(ctx, 'loadTacticsProgress()');
+  assert.deepStrictEqual(upgraded.levels, { tactics: 730, middlegame: 600, endgame: 600 }); // progress saved before the sections existed
+  for (const section of ['tactics', 'middlegame', 'endgame']) {
+    const themes = run(ctx, `PUZZLE_SECTIONS.${section}`);
+    for (const theme of themes) assert(run(ctx, `puzzlePool('${theme}').length`) >= 30, theme + ' has too few puzzles');
+    run(ctx, `startTactics(null, '${section}')`);
+    ctx.flush();
+    assert.strictEqual(run(ctx, 'tactics.section'), section);
+    assert(themes.includes(run(ctx, 'tactics.puzzle.theme')), 'the mixed set stays inside its section');
+  }
+  run(ctx, `startTactics('zugzwang')`);
+  ctx.flush();
+  run(ctx, `startTactics(null, 'tactics'); startTactics(null, 'endgame')`);
+  ctx.flush();
+  assert.strictEqual(run(ctx, 'tactics.theme'), 'zugzwang'); // coming back to a section reopens its last theme
+  const before = run(ctx, 'tactics.progress.levels');
+  for (let guard = 0; guard < 6 && !run(ctx, 'tactics.done'); guard++) {
+    run(ctx, `(() => { const u = tactics.puzzle.moves[tactics.step]; playPuzzleMove(u.slice(0, 2), u.slice(2, 4)); })()`);
+    ctx.flush();
+  }
+  const after = run(ctx, 'tactics.progress.levels');
+  assert.strictEqual(after.endgame, before.endgame + 30);
+  assert.strictEqual(after.tactics, before.tactics);
+});
+
+test('a solved puzzle says what comes next and why the other moves are worse', () => {
+  const ctx = makeContext();
+  const index = run(ctx, `PUZZLES.findIndex((p) => p[5] && p[6].includes(':'))`);
+  run(ctx, `startPuzzle(toPuzzle(PUZZLES[${index}]))`);
+  ctx.flush();
+  for (let guard = 0; guard < 6 && !run(ctx, 'tactics.done'); guard++) {
+    run(ctx, `(() => { const u = tactics.puzzle.moves[tactics.step]; playPuzzleMove(u.slice(0, 2), u.slice(2, 4)); })()`);
+    ctx.flush();
+  }
+  const html = ctx.el('feedback').innerHTML;
+  assert(html.includes('What comes next') && html.includes('Why exactly this move'), html);
+  // Equal pieces changing hands are reported as a trade.
+  const traded = run(ctx, `puzzleSummary('8/8/1p2k1p1/p5p1/P1P1prP1/1PK1RP2/8/8 w - - 0 45', 'e5e4 e3e4 f4e4 f3e4'.split(' '), 'w')`);
+  assert.deepStrictEqual([traded.traded, traded.gained, traded.given], [['r'], ['p'], []]);
+});
+
+for (const lang of ['en', 'ru']) {
+  test(`[${lang}] with Stockfish available the free-play hint and the move review come from it`, async () => {
+    const ctx = makeContext('?lang=' + lang, fakeEngine);
+    run(ctx, `start(OPENINGS[0]); for (const s of opening.moves) game.move(s); ply = opening.moves.length; finishOpening(); $('playB').onclick();`);
+    await ctx.settle();
+    assert.strictEqual(run(ctx, 'coach.state'), 'ready');
+    const clean = (html) => assert(!/undefined|NaN|\[object|review\.|explain\./.test(html), html);
+
+    // The hint is the engine's first line.
+    let top = fakeEngine(run(ctx, 'game.fen()'))[0].uci;
+    assert.strictEqual(run(ctx, 'freeHint.move.from + freeHint.move.to'), top.slice(0, 4));
+    assert(ctx.el('hintBox').innerHTML.includes('Stockfish'), ctx.el('hintBox').innerHTML);
+    clean(ctx.el('hintBox').innerHTML);
+
+    // Playing it is reported as the best move.
+    run(ctx, `playLearnerMove('${top.slice(0, 2)}', '${top.slice(2, 4)}')`);
+    await ctx.settle();
+    assert.strictEqual(run(ctx, 'logEntries.find((e) => e.label().includes(san(game.history()[game.history().length - 2]))).kind'), 'ok');
+    clean(ctx.el('log').innerHTML);
+
+    // The engine's last choice is reported as an error, with the better move and both evaluations.
+    const all = fakeEngine(run(ctx, 'game.fen()'));
+    top = all[0].uci;
+    const worst = all[all.length - 1].uci;
+    const best = run(ctx, 'freeHint.move.san');
+    run(ctx, `playLearnerMove('${worst.slice(0, 2)}', '${worst.slice(2, 4)}')`);
+    await ctx.settle();
+    const html = ctx.el('feedback').innerHTML;
+    clean(html);
+    assert.strictEqual(run(ctx, 'feedback.kind'), 'no');
+    assert(html.includes(run(ctx, `san('${best}')`)), html);
+    assert(/[+−]\d\.\d|0\.0/.test(html), html);
+    if (lang === 'en') assert(!CYRILLIC.test(html), html);
+  });
+}
+
+test('without Stockfish free play falls back to the built-in search', async () => {
+  const ctx = makeContext();
+  run(ctx, `start(OPENINGS[0]); for (const s of opening.moves) game.move(s); ply = opening.moves.length; finishOpening(); $('playB').onclick();`);
+  await ctx.settle();
+  assert.strictEqual(run(ctx, 'coach.state'), 'failed');
+  assert(run(ctx, 'freeHint.move.san'));
+  assert.strictEqual(run(ctx, 'freeHint.lines'), null);
+  assert(!ctx.el('hintBox').innerHTML.includes('Stockfish'));
+});
+
+(async () => {
+  let passed = 0;
+  for (const { name, fn } of tests) {
+    await fn();
+    passed++;
+    console.log('ok -', name);
+  }
+  console.log(`\n${passed} checks passed`);
+})().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

@@ -1,6 +1,6 @@
 /*
  * Chess trainer: shared board UI and the openings training flow.
- * Depends on chess.js 0.10.x, i18n.js, openings.js, engine.js and tactics.js.
+ * Depends on chess.js 0.10.x, i18n.js, openings.js, engine.js, coach.js and tactics.js.
  *
  * Texts are stored as functions (thunks) that call t() when rendered,
  * so switching the language re-renders everything already on screen.
@@ -12,7 +12,7 @@ const san = (s) => t('san', s);
 
 const SIDE_STORAGE_KEY = 'chess-openings-trainer.side';
 
-let mode = 'openings'; // 'openings' | 'tactics'
+let mode = 'openings'; // 'openings' | 'tactics' (a puzzle of any section: tactics, middlegame, endgame)
 let session = 0; // bumped on every restart so stale timers do nothing
 let opening = OPENINGS[0];
 let playAs = loadSide(); // 'w' | 'b': the colour the learner plays in every opening
@@ -26,7 +26,7 @@ let tries = 0; // wrong attempts at the current opening move
 let busy = false; // an animation, bot move or rollback is in progress
 let freePlay = false; // the opening is over, playing against the bot
 let autoHint = true; // free play: show the engine hint automatically
-let freeHint = null; // free play: null | 'pending' | { move, items }
+let freeHint = null; // free play: null | 'pending' | { move, items, ranked, lines, fen }; `lines` is Stockfish's analysis, if it ran
 let redoStack = [];
 
 let feedback = { kind: '', html: () => '' };
@@ -106,7 +106,8 @@ function renderStaticText() {
     el.textContent = t(el.dataset.i18n);
   });
   document.querySelectorAll('.lang button').forEach((b) => b.classList.toggle('on', b.dataset.lang === currentLang));
-  document.querySelectorAll('.modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
+  const shownMode = mode === 'tactics' ? tactics.section : 'openings';
+  document.querySelectorAll('.modes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === shownMode));
   document.querySelectorAll('.sides button').forEach((b) => b.classList.toggle('on', b.dataset.side === playAs));
   const inTactics = mode === 'tactics';
   $('sides').hidden = inTactics;
@@ -310,7 +311,9 @@ function renderFreeHint() {
   }
   box.hidden = false;
   box.innerHTML =
-    freeHint === 'pending' ? t('hint.pending') : t('hint.head', { san: san(freeHint.move.san) }) + hintList(freeHint.items);
+    freeHint === 'pending'
+      ? t('hint.pending')
+      : t('hint.head', { san: san(freeHint.move.san), engine: !!freeHint.lines }) + hintList(freeHint.items);
 }
 
 function renderHint() {
@@ -325,16 +328,52 @@ function computeFreeHint() {
     renderFreeHint();
     return;
   }
-  freeHint = 'pending';
-  renderFreeHint();
-  later(() => {
-    const ranked = rankMoves();
-    const best = ranked[0].move;
-    const alternative = ranked[1] && ranked[0].score - ranked[1].score <= 25 ? ranked[1].move : null;
-    freeHint = { move: best, items: explainMove(best, alternative) };
+  startCoach();
+  const fen = game.fen();
+  // A hint for this position is already on screen (Stockfish has just finished loading): keep it until the better one arrives.
+  const shown = freeHint && freeHint !== 'pending' && freeHint.fen === fen ? freeHint : null;
+  if (!shown) {
+    freeHint = 'pending';
     renderFreeHint();
-    render();
+  }
+  later(() => {
+    const ranked = shown ? shown.ranked : rankMoves();
+    if (coach.state !== 'ready') {
+      if (!shown) setFreeHint(ranked, null);
+      return;
+    }
+    const startedIn = session;
+    coachAnalyse(fen, 3).then((lines) => {
+      if (startedIn === session && freePlay && game.fen() === fen) setFreeHint(ranked, lines && lines.length ? lines : null);
+    });
   }, 30);
+}
+
+/* The hint for the current position: Stockfish's best move when `lines` is given, the built-in search otherwise. */
+function setFreeHint(ranked, lines) {
+  let best = ranked[0].move;
+  let alternative = ranked[1] && ranked[0].score - ranked[1].score <= 25 ? ranked[1].move : null;
+  let engine = null;
+  if (lines) {
+    const legal = game.moves({ verbose: true });
+    const find = (line) => line && legal.find((m) => m.from + m.to + (m.promotion || '') === line.uci);
+    const top = find(lines[0]);
+    if (top) {
+      const second = find(lines[1]);
+      best = top;
+      alternative = second && lines[0].score - lines[1].score <= 30 ? second : null;
+      engine = {
+        score: lines[0],
+        line: coachMoves(game.fen(), lines[0].pv.slice(0, 5)).slice(1).map((m) => ({ san: m.san, mine: m.color === mySide() })),
+        second: second && !alternative ? { san: second.san, score: lines[1] } : null,
+      };
+    }
+  }
+  const items = explainMove(best, alternative);
+  if (engine) items.push({ label: ['label.engine'], text: ['explain.engine', engine] });
+  freeHint = { move: best, items, ranked, lines: engine ? lines : null, fen: game.fen() };
+  renderFreeHint();
+  render();
 }
 
 /* ---------- moves ---------- */
@@ -359,9 +398,28 @@ function onSquareClick(square) {
   render();
 }
 
+/*
+ * Free play: is the built-in comment `c` on a move still worth showing next to Stockfish's verdict?
+ * Facts stay; judgements stay only when they do not contradict the verdict.
+ */
+function keepComment(c, verdict) {
+  const key = c.message[0];
+  const fine = verdict === 'best' || verdict === 'good';
+  if (['comment.mate', 'comment.castle', 'comment.capture', 'comment.check'].includes(key)) return true;
+  if (key === 'comment.normal') return false;
+  if (c.kind === 'no' || c.kind === 'wa') return !fine;
+  return fine || verdict === 'inaccuracy';
+}
+
 function playLearnerMove(from, to) {
   redoStack = [];
   const no = moveNumber();
+  // Free play: compare with the best move before the position changes.
+  const analysed = freePlay && freeHint && freeHint.lines && freeHint.fen === game.fen() ? freeHint : null;
+  const verdict = freePlay && !analysed ? compareWithBest((freeHint && freeHint.ranked) || rankMoves(), from, to) : null;
+  // The reason for Stockfish's move has to be worked out before the position changes.
+  const bestWhy = analysed && !(analysed.move.from === from && analysed.move.to === to) ? explainMove(analysed.move, null)[0].text : null;
+  const fenBefore = game.fen();
   const m = game.move({ from, to, promotion: 'q' });
   selected = null;
   targets = [];
@@ -370,8 +428,34 @@ function playLearnerMove(from, to) {
     freeHint = null;
     renderFreeHint();
     const c = commentOnMove(m);
-    setFeedback(c.kind, () => t('feedback.yourMove', { san: san(m.san) }) + ' ' + tm(c.message));
-    addLog(c.kind, () => `${no} ${san(m.san)}`, () => tm(c.message));
+    if (verdict && verdict.better && c.kind !== 'no') c.kind = 'wa';
+    let review = null; // Stockfish's opinion, filled in when it arrives
+    const text = () => {
+      if (review) {
+        const params = { ...review, best: san(review.best), reply: review.reply && san(review.reply), why: bestWhy ? tm(bestWhy) : '' };
+        return (keepComment(c, review.kind) ? tm(c.message) + ' ' : '') + t(`review.${review.kind}`, params);
+      }
+      let s = tm(c.message);
+      if (verdict && verdict.only) s += ' ' + t('comment.onlyGood');
+      if (verdict && verdict.better) s += ' ' + t('comment.better', { san: san(verdict.better), why: tm(verdict.why) });
+      return s;
+    };
+    const shown = () => t('feedback.yourMove', { san: san(m.san) }) + ' ' + text();
+    setFeedback(c.kind, shown);
+    addLog(c.kind, () => `${no} ${san(m.san)}`, text);
+    if (analysed && !game.game_over()) {
+      const entry = logEntries[0];
+      const startedIn = session;
+      coachReview(fenBefore, analysed.lines, m.from + m.to + (m.promotion || ''), game.fen()).then((r) => {
+        if (!r || startedIn !== session) return;
+        review = r;
+        const kind = { best: 'ok', good: 'ok', inaccuracy: 'wa' }[r.kind] || 'no';
+        entry.kind = kind;
+        if (feedback.html === shown) feedback.kind = kind;
+        renderFeedback();
+        renderLog();
+      });
+    }
     botLine = () => t('bot.thinking');
     renderBotLine();
     busy = true;
@@ -646,9 +730,10 @@ $('resetB').onclick = () => (mode === 'tactics' ? startPuzzle(tactics.puzzle) : 
 $('nextB').onclick = () => startTactics();
 document.querySelectorAll('.modes button').forEach((b) => {
   b.onclick = () => {
-    if (b.dataset.mode === mode) return;
-    if (b.dataset.mode === 'tactics') startTactics();
-    else start(opening);
+    const target = b.dataset.mode;
+    if (target === 'openings') {
+      if (mode !== 'openings') start(opening);
+    } else if (mode !== 'tactics' || tactics.section !== target) startTactics(null, target);
   };
 });
 document.querySelectorAll('.sides button').forEach((b) => {
@@ -670,3 +755,7 @@ $('playB').onclick = () => {
 };
 
 start(OPENINGS[0]);
+
+coach.onReady = () => {
+  if (freePlay && autoHint && !busy && isMyTurn() && !game.game_over()) computeFreeHint();
+};

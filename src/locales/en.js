@@ -3,6 +3,22 @@
   const PIECE = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
   const squares = (n) => (n === 1 ? '1 square' : `${n} squares`);
   const list = (items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
+  // An engine score from the learner's point of view: '+1.3', '−0.4', 'mate in 3'.
+  const evalText = (x) => {
+    if (x.mate !== null && x.mate !== undefined) return x.mate > 0 ? `mate in ${x.mate}` : `you are mated in ${-x.mate}`;
+    const pawns = (Math.abs(x.score) / 100).toFixed(1);
+    return pawns === '0.0' ? '0.0' : (x.score > 0 ? '+' : '−') + pawns;
+  };
+  const scores = (p) => `Evaluation for you: it was ${evalText(p.before)}, now it is ${evalText(p.after)}.`;
+  const reply = (p) => (p.reply ? ` Now your opponent can answer ${p.reply}.` : '');
+  // ['p', 'p', 'n'] -> 'two pawns and a knight'
+  const counted = (xs) =>
+    list(
+      [...new Set(xs)].map((x) => {
+        const n = xs.filter((y) => y === x).length;
+        return n === 1 ? `a ${PIECE[x]}` : `${n === 2 ? 'two' : 'three'} ${PIECE[x]}s`;
+      }),
+    );
   const targets = (xs) => list(xs.map((x) => `the ${PIECE[x.piece]} on ${x.square}`));
   const pieces = (xs) => list(xs.map((x) => `the ${x.square} ${PIECE[x.piece]}`));
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -62,6 +78,108 @@
       tip: 'Find a check, or a move that leaves the king almost no squares.',
       task: 'Checkmate in two moves.',
     },
+    allMiddlegame: {
+      name: 'Mixed',
+      idea: 'The middlegame: the opening is over and there is no ready-made scheme any more. Before every move check in this order: what your opponent threatens; which checks, captures and threats you have; if there is nothing, improve your worst piece.',
+      tip: 'First look at what your opponent threatens, then at your own checks, captures and threats.',
+      task: 'Find the best move.',
+    },
+    trappedPiece: {
+      name: 'Trapped piece',
+      idea: 'A piece has no safe squares: wherever it goes, it is taken. Find an enemy piece with nowhere to retreat and attack it. The usual victims are a queen that wandered into your camp and a bishop or knight on the edge of the board.',
+      tip: 'Find an enemy piece with no safe retreat and attack it.',
+      task: 'Trap the piece that has nowhere to go.',
+    },
+    capturingDefender: {
+      name: 'Removing the defender',
+      idea: 'A piece or an important square is defended by a single piece. Capture or trade off that defender, and whatever it guarded is left undefended.',
+      tip: 'Find the piece that defends something alone, and take it.',
+      task: 'Remove the defender and win material.',
+    },
+    deflection: {
+      name: 'Deflection',
+      idea: 'An enemy piece is busy with an important job: it defends another piece, a square or its king. Force it to leave its post with a check, an attack or a sacrifice, and take what it guarded.',
+      tip: 'Which enemy piece holds the defense together? Force it away.',
+      task: 'Deflect the defender.',
+    },
+    attraction: {
+      name: 'Attraction',
+      idea: 'With a sacrifice or a trade you lure an enemy piece, usually the king or the queen, onto a bad square. There it runs into a fork, a pin or checkmate.',
+      tip: 'On which square would the enemy king or queen be in trouble? Lure the piece there.',
+      task: 'Lure the piece onto a bad square.',
+    },
+    intermezzo: {
+      name: 'In-between move',
+      idea: 'Instead of the obvious reply, such as recapturing, you first play a move with a strong threat: a check or an attack on the queen. Your opponent has to answer it, and you play the obvious move next, now with a profit.',
+      tip: 'Do not rush to recapture. Is there a check or a stronger threat first?',
+      task: 'Find the in-between move.',
+    },
+    defensiveMove: {
+      name: 'Defense',
+      idea: 'Sometimes the best move is not an attack but a precise defense. First work out what exactly your opponent threatens. Then choose how to meet it: move the piece away, defend it, block the line or answer with a threat of your own.',
+      tip: 'What does your opponent threaten? Find the move after which the threat no longer works.',
+      task: 'Find the precise defense.',
+    },
+    kingsideAttack: {
+      name: 'Attack on the king',
+      idea: 'The enemy king has castled short and your pieces point at its shelter. An attack works when you have more attackers than there are defenders. Look for checks and blows against the f-, g- and h-pawns.',
+      tip: 'Count how many of your pieces point at the king. Start with checks and sacrifices on the pawns in front of it.',
+      task: 'Carry out the attack on the king.',
+    },
+    allEndgame: {
+      name: 'Mixed',
+      idea: 'The endgame: few pieces are left and the priorities change. The king becomes a strong piece and goes to the center, and a pawn that reaches the last rank decides the game. Count moves precisely: one move changes the result here.',
+      tip: 'See whose pawn promotes first and where the king has to stand.',
+      task: 'Find the best move.',
+    },
+    endgameMate: {
+      name: 'Endgame checkmate',
+      idea: 'Few pieces are left, but checkmate is still possible: the king is stuck on the edge of the board or shut in by its own pawns. Look for checks and count the squares the king still has.',
+      tip: 'Go through the checks and see where the king can go after each one.',
+      task: 'Deliver checkmate.',
+    },
+    promotion: {
+      name: 'Pawn promotion',
+      idea: 'A pawn that reaches the last rank becomes a queen, and that usually decides the game. Remove or deflect the piece that stands in the way of the pawn or guards the promotion square.',
+      tip: 'Which of your pawns is closest to promotion? What stops it?',
+      task: 'Promote the pawn.',
+    },
+    pawnEndgame: {
+      name: 'Pawn endgame',
+      idea: 'Only kings and pawns are left. The king walks in front of its pawn and takes squares away from the enemy king. Before every move count who gets there first: the pawn to promotion or the king to the pawn.',
+      tip: 'Count the moves: does the enemy king reach your pawn in time?',
+      task: 'Find the precise move in the pawn endgame.',
+    },
+    rookEndgame: {
+      name: 'Rook endgame',
+      idea: "The most common endgame. The rook has to be active: stand behind a passed pawn, yours or the enemy's, attack pawns and cut the enemy king off along a file or rank.",
+      tip: 'Where is the rook more useful: behind the passed pawn or giving check?',
+      task: 'Find the best move in the rook endgame.',
+    },
+    queenEndgame: {
+      name: 'Queen endgame',
+      idea: 'With queens on the board checks decide everything. One queen check can attack two targets at once, and a queen trade often leads to a won pawn endgame.',
+      tip: 'Go through every queen check: which one attacks something else as well?',
+      task: 'Find the best move in the queen endgame.',
+    },
+    bishopEndgame: {
+      name: 'Bishop endgame',
+      idea: 'A bishop moves on squares of one color only. It stops pawns from far away and attacks the ones standing on squares of its color. The king helps where the bishop cannot reach.',
+      tip: 'On which color do the enemy pawns stand? Can the bishop reach them?',
+      task: 'Find the best move in the bishop endgame.',
+    },
+    knightEndgame: {
+      name: 'Knight endgame',
+      idea: 'The knight is slow, but it forks. In the endgame a fork of king and pawn, or a check that gains time for your own pawn, often decides the game.',
+      tip: 'Does the knight have a check that attacks something else as well?',
+      task: 'Find the best move in the knight endgame.',
+    },
+    zugzwang: {
+      name: 'Zugzwang',
+      idea: 'Your opponent has no good move at all: every move makes the position worse, and passing is not allowed. Find the quiet move after which your opponent has to give something up.',
+      tip: 'Do not look for a check or a capture. Which quiet move leaves your opponent without good moves?',
+      task: 'Put your opponent in zugzwang.',
+    },
   };
 
   window.TRAINER_LOCALES = window.TRAINER_LOCALES || {};
@@ -80,7 +198,7 @@
       hideHints: 'Hide hints',
       showHints: 'Show hints',
       reset: 'Restart',
-      play: 'Play on against the bot',
+      play: 'Play on with hints',
       next: 'Next puzzle',
     },
     logTitle: 'Move comments',
@@ -103,11 +221,10 @@
       theory: (p) => `<br>The book move here is <b>${p.san}</b>: ${p.text}`,
       yourMove: (p) => `<b>Your move: ${p.san}.</b>`,
       openingDone: (p) =>
-        p.mistakes
-          ? `<b>Opening complete, mistakes: ${p.mistakes}.</b> Press “Restart” to try a clean run, or play the game out against the bot.`
-          : '<b>Opening complete with no mistakes.</b> Play the game out against the bot or pick another opening.',
+        (p.mistakes ? `<b>Opening complete, mistakes: ${p.mistakes}.</b>` : '<b>Opening complete with no mistakes.</b>') +
+        ' Press “Play on with hints” to play the game out: the bot replies, and every move of yours comes with an explained hint. Or press “Restart” to repeat the opening.',
       freePlayIntro:
-        'No more theory from here. The suggested move is highlighted in green with an explanation below the board. Comments stay until your next move.',
+        'No more theory from here: you play against the bot. The best move is highlighted in green, and the reasons for it are below the board. After your move you get a review: how good it was and what was stronger.',
     },
 
     wrong: {
@@ -132,6 +249,16 @@
       develop: 'Developing a minor piece is exactly what the opening needs.',
       centerPawn: 'The pawn fights for the center.',
       normal: 'A reasonable move.',
+      onlyGood: 'By the calculation this is the best move: the others are clearly weaker.',
+      better: (p) => `${p.san} was stronger. ${p.why}`,
+    },
+
+    review: {
+      best: () => "By Stockfish's calculation this is the best move.",
+      good: (p) => `A good move: almost as strong as the best one (${p.best}).`,
+      inaccuracy: (p) => `Inaccuracy: ${p.best} was stronger. ${p.why} ${scores(p)}`,
+      mistake: (p) => `Mistake: ${p.best} was stronger. ${p.why}${reply(p)} ${scores(p)}`,
+      blunder: (p) => `Blunder: ${p.best} was stronger. ${p.why}${reply(p)} ${scores(p)}`,
     },
 
     bot: {
@@ -157,7 +284,7 @@
 
     hint: {
       pending: 'Calculating a hint…',
-      head: (p) => `<b>Hint: ${p.san}</b> · highlighted in green`,
+      head: (p) => `<b>Hint: ${p.san}</b> · highlighted in green${p.engine ? ' · calculated by Stockfish' : ''}`,
       step1: (p) =>
         `<b>Hint 1 of 2:</b> move the piece on ${p.square}, highlighted in green.` +
         `<ul><li><b>Idea.</b> ${p.idea}</li>${p.others}<li><b>Think.</b> Which square makes that happen? If you are stuck, press “Hint” again.</li></ul>`,
@@ -170,6 +297,7 @@
       gives: 'What it gives',
       next: 'Next',
       alternative: 'Also good',
+      engine: 'Stockfish calculation',
     },
     others: {
       queen: 'The queen usually comes out after the knights and bishops: an early queen gets attacked by minor pieces, and your opponent develops while you retreat.',
@@ -217,6 +345,12 @@
       nextQueen: (p) => `All minor pieces are out. Move the queen off ${p.square} so the rooks connect, then put them on open files.`,
       nextGeneral: 'Look for open files for your rooks and weak enemy pawns.',
       alternative: (p) => `${p.san}: almost as good by the calculation.`,
+      engine: (p) => {
+        let s = `This is the best move; the evaluation after it is ${evalText(p.score)} (in pawns; plus is in your favor).`;
+        if (p.line.length) s += ` A possible continuation: ${p.line.map((m) => `${m.mine ? 'you' : 'opponent'} ${m.san}`).join(', ')}.`;
+        if (p.second) s += ` The next best move is ${p.second.san}, evaluation ${evalText(p.second.score)}.`;
+        return s;
+      },
     },
 
     undo: {
@@ -234,7 +368,7 @@
       log: (p) => `Restored ${p.who}: ${p.san}.`,
     },
 
-    mode: { openings: 'Openings', tactics: 'Tactics' },
+    mode: { openings: 'Openings', tactics: 'Tactics', middlegame: 'Middlegame', endgame: 'Endgame' },
     side: { white: 'Play White', black: 'Play Black' },
     themes: THEMES,
     tactics: {
@@ -247,6 +381,28 @@
       takeHint: 'If you are stuck, take a hint.',
       solved: (p) => (p.clean ? '<b>Solved on the first try.</b>' : '<b>Solved.</b>'),
       inThisPuzzle: 'In this puzzle',
+      whatNext: 'What comes next',
+      after: (p) => {
+        const line = p.moves.map((m) => (m.mine ? `<b>${m.san}</b>` : m.san)).join(' ');
+        const end =
+          {
+            M: 'that is checkmate',
+            m: 'a forced mate follows',
+            Q: `your pawn becomes a ${PIECE[p.promoted || 'q']}`,
+            '+': 'you have a decisive advantage',
+            '=': 'the position is about equal, the defense worked',
+          }[p.outcome] || `you win the ${PIECE[p.outcome]}`;
+        return p.moves.length ? `For example: ${line} — ${end}. Your moves are in bold.` : `By the calculation ${end}.`;
+      },
+      whyThisMove: 'Why exactly this move',
+      alt: (p) =>
+        ({
+          '-': `Other moves are worse: even after the best of them, ${p.san}, your opponent is better.`,
+          '=': `Other moves let the advantage slip: after the best of them, ${p.san}, the position is about equal.`,
+          '<': `Other moves are weaker: the best of them, ${p.san}, leaves you a clearly smaller advantage.`,
+          '~': `${p.san} wins as well, but more slowly. The move from the solution is the fastest way.`,
+          w: `Other moves are clearly weaker. The best of them is ${p.san}.`,
+        })[p.kind],
       summary: (p) => {
         if (p.mateAtOnce) {
           return `${p.san} is checkmate: the king has no safe square, the checking piece cannot be taken and the check cannot be blocked.`;
@@ -259,15 +415,23 @@
           return `${bits.length ? `${p.san} ${list(bits)}` : `${p.san} is the key move`}: the reply is forced, and ${p.finalSan} is checkmate.`;
         }
         if (p.threats.length) bits.push(`threatens ${targets(p.threats)}`);
-        let s = bits.length ? `${p.san} ${list(bits)}.` : `${p.san} is the key move.`;
+        let s;
+        if (p.parried.length) {
+          s = `Your opponent threatened to take ${targets(p.parried)}. `;
+          s += `${p.san} ${list(['removes that threat', ...bits])}.`;
+        } else s = bits.length ? `${p.san} ${list(bits)}.` : `${p.san} is the key move.`;
         if ((p.check && p.threats.length) || p.threats.length >= 2) s += ' Your opponent cannot answer everything at once.';
-        const a = (xs) => list(xs.map((x) => `a ${PIECE[x]}`));
         const promotion = p.promoted ? `your pawn becomes a ${PIECE[p.promoted]}` : '';
-        if (p.won.length && (p.won.length > 1 || p.lost.length || !p.captured)) {
-          s += ` In the end you win ${a(p.won)}${p.lost.length ? ` and give up ${a(p.lost)}` : ''}.`;
+        const result = [];
+        if (p.traded.length) result.push(`trade ${list(p.traded.map((x) => `${PIECE[x]}s`))}`);
+        if (p.gained.length) result.push(`win ${counted(p.gained)}`);
+        // A single capture by the key move is already in the first sentence.
+        const saidAlready = !p.traded.length && !p.given.length && p.gained.length === 1 && p.captured;
+        if (result.length && !saidAlready) {
+          s += ` In the end you ${list(result)}${p.given.length ? ` and give up ${counted(p.given)}` : ''}.`;
           if (promotion) s += ` Also, ${promotion}.`;
-        } else if (p.lost.length) {
-          s += ` You give up ${a(p.lost)}${promotion ? `, but ${promotion}` : ''}.`;
+        } else if (p.given.length) {
+          s += ` You give up ${counted(p.given)}${promotion ? `, but ${promotion}` : ''}.`;
         } else if (promotion) {
           s += ` In the end ${promotion}.`;
         }

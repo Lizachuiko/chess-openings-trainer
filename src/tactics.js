@@ -1,15 +1,24 @@
 /*
- * Tactics mode: puzzles by theme with a simple adaptive level.
+ * Puzzle mode: three sections (tactics, middlegame, endgame), each with its own themes and adaptive level.
  * Uses the shared board, feedback and log from app.js; progress is kept in localStorage.
+ *
+ * In app.js `mode === 'tactics'` means "a puzzle is on the board", whatever the section.
  */
-const TACTIC_THEMES = ['all', 'hangingPiece', 'fork', 'pin', 'skewer', 'discoveredAttack', 'backRankMate', 'mateIn1', 'mateIn2'];
+/* The first theme of every section is its mixed set: all puzzles of the section, theme not revealed. */
+const PUZZLE_SECTIONS = {
+  tactics: ['all', 'hangingPiece', 'fork', 'pin', 'skewer', 'discoveredAttack', 'backRankMate', 'mateIn1', 'mateIn2'],
+  middlegame: ['allMiddlegame', 'trappedPiece', 'capturingDefender', 'deflection', 'attraction', 'intermezzo', 'defensiveMove', 'kingsideAttack'],
+  endgame: ['allEndgame', 'endgameMate', 'promotion', 'pawnEndgame', 'rookEndgame', 'queenEndgame', 'bishopEndgame', 'knightEndgame', 'zugzwang'],
+};
 const TACTICS_STORAGE_KEY = 'chess-openings-trainer.tactics';
 const LEVEL_MIN = 400;
 const LEVEL_MAX = 1500;
 const LEVEL_START = 600;
 
 const tactics = {
+  section: 'tactics',
   theme: 'all',
+  chosen: { tactics: 'all', middlegame: 'allMiddlegame', endgame: 'allEndgame' }, // last theme picked in each section
   puzzle: null, // { id, fen, moves: [uci], rating, theme, side }
   step: 0, // index of the next move in puzzle.moves
   done: false,
@@ -17,17 +26,24 @@ const tactics = {
   hintLevel: 0, // 0 none, 1 piece, 2 piece + target
   tries: 0,
   summary: null,
-  progress: loadTacticsProgress(), // { level, solved: { [id]: true } }
+  progress: loadTacticsProgress(), // { levels: { [section]: rating }, solved: { [id]: true } }
 };
 
 function loadTacticsProgress() {
   try {
     const saved = JSON.parse(window.localStorage.getItem(TACTICS_STORAGE_KEY) || 'null');
-    if (saved && typeof saved.level === 'number' && saved.solved) return saved;
+    if (saved && saved.solved) {
+      // Before the sections existed there was a single `level`: it becomes the tactics level.
+      const levels = saved.levels || { tactics: saved.level };
+      for (const section of Object.keys(PUZZLE_SECTIONS)) {
+        if (typeof levels[section] !== 'number') levels[section] = LEVEL_START;
+      }
+      return { levels, solved: saved.solved };
+    }
   } catch (e) {
     /* storage unavailable or corrupted: start fresh */
   }
-  return { level: LEVEL_START, solved: {} };
+  return { levels: { tactics: LEVEL_START, middlegame: LEVEL_START, endgame: LEVEL_START }, solved: {} };
 }
 
 function saveTacticsProgress() {
@@ -38,7 +54,11 @@ function saveTacticsProgress() {
   }
 }
 
-const puzzlePool = (theme) => PUZZLES.filter((p) => theme === 'all' || p[4] === theme);
+const isMixed = (theme) => Object.values(PUZZLE_SECTIONS).some((themes) => themes[0] === theme);
+const sectionOf = (theme) => Object.keys(PUZZLE_SECTIONS).find((s) => PUZZLE_SECTIONS[s].includes(theme));
+const puzzlePool = (theme) =>
+  PUZZLES.filter((p) => (isMixed(theme) ? PUZZLE_SECTIONS[sectionOf(theme)].includes(p[4]) : p[4] === theme));
+const puzzleLevel = () => tactics.progress.levels[tactics.section];
 
 /* An unsolved puzzle close to the learner's level; repeats only when the theme is exhausted. */
 function pickPuzzle(theme) {
@@ -46,19 +66,27 @@ function pickPuzzle(theme) {
   const currentId = tactics.puzzle && tactics.puzzle.id;
   const unsolved = pool.filter((p) => !tactics.progress.solved[p[0]] && p[0] !== currentId);
   const candidates = unsolved.length ? unsolved : pool.filter((p) => p[0] !== currentId);
-  const level = tactics.progress.level;
+  const level = puzzleLevel();
   const nearest = candidates.slice().sort((a, b) => Math.abs(a[3] - level) - Math.abs(b[3] - level)).slice(0, 6);
-  const [id, fen, moves, rating, puzzleTheme] = nearest[Math.floor(Math.random() * nearest.length)];
-  return { id, fen, moves: moves.split(' '), rating, theme: puzzleTheme, side: fen.split(' ')[1] === 'w' ? 'b' : 'w' };
+  return toPuzzle(nearest[Math.floor(Math.random() * nearest.length)]);
+}
+
+/* A record of puzzles.js as the object the rest of the code works with. */
+function toPuzzle([id, fen, moves, rating, theme, alt, after]) {
+  return { id, fen, moves: moves.split(' '), rating, theme, alt: alt || '', after: after || '', side: fen.split(' ')[1] === 'w' ? 'b' : 'w' };
 }
 
 const uciToMove = (uci) => ({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
 
 /* The theme is named only when the learner picked it; in the mixed set they have to spot it. */
-const shownTheme = () => (tactics.theme === 'all' ? 'all' : tactics.puzzle.theme);
+const shownTheme = () => (isMixed(tactics.theme) ? tactics.theme : tactics.puzzle.theme);
 
-function startTactics(theme) {
-  tactics.theme = theme || tactics.theme;
+/* Next puzzle. `theme` switches the theme (and with it the section); `section` reopens a section on its last theme. */
+function startTactics(theme, section) {
+  if (theme) tactics.section = sectionOf(theme);
+  else if (section) tactics.section = section;
+  if (theme) tactics.chosen[tactics.section] = theme;
+  tactics.theme = tactics.chosen[tactics.section];
   startPuzzle(pickPuzzle(tactics.theme));
 }
 
@@ -158,16 +186,20 @@ function finishPuzzle() {
   const progress = tactics.progress;
   if (!progress.solved[puzzle.id]) {
     progress.solved[puzzle.id] = true;
-    progress.level = Math.max(LEVEL_MIN, Math.min(LEVEL_MAX, progress.level + (clean ? 30 : -20)));
+    const section = sectionOf(puzzle.theme);
+    progress.levels[section] = Math.max(LEVEL_MIN, Math.min(LEVEL_MAX, progress.levels[section] + (clean ? 30 : -20)));
     saveTacticsProgress();
   }
-  const summary = puzzleSummary(puzzle.fen, puzzle.moves, puzzle.side);
+  const summary = puzzleSummary(puzzle.fen, puzzle.moves, puzzle.side, puzzle.alt, puzzle.after);
   tactics.summary = summary;
   setFeedback('ok', () =>
     t('tactics.solved', { clean }) +
       '<ul>' +
-      `<li><b>${t(`themes.${puzzle.theme}.name`)}.</b> ${t(`themes.${puzzle.theme}.idea`)}</li>` +
+      // In a mixed set the theme was hidden until now; otherwise its idea is already on the page.
+      (isMixed(tactics.theme) ? `<li><b>${t(`themes.${puzzle.theme}.name`)}.</b> ${t(`themes.${puzzle.theme}.idea`)}</li>` : '') +
       `<li><b>${t('tactics.inThisPuzzle')}.</b> ${t('tactics.summary', summary)}</li>` +
+      (summary.after ? `<li><b>${t('tactics.whatNext')}.</b> ${t('tactics.after', summary.after)}</li>` : '') +
+      (summary.alt ? `<li><b>${t('tactics.whyThisMove')}.</b> ${t('tactics.alt', summary.alt)}</li>` : '') +
       '</ul>',
   );
   render();
@@ -206,7 +238,7 @@ function requestTacticsHint() {
 function renderThemeButtons() {
   const box = $('openings');
   box.innerHTML = '';
-  for (const theme of TACTIC_THEMES) {
+  for (const theme of PUZZLE_SECTIONS[tactics.section]) {
     const b = document.createElement('button');
     b.textContent = t(`themes.${theme}.name`);
     b.classList.toggle('on', theme === tactics.theme);
@@ -218,5 +250,5 @@ function renderThemeButtons() {
 function tacticsProgressText() {
   const pool = puzzlePool(tactics.theme);
   const solved = pool.filter((p) => tactics.progress.solved[p[0]]).length;
-  return t('tactics.progress', { solved, total: pool.length, level: tactics.progress.level, rating: tactics.puzzle ? tactics.puzzle.rating : null });
+  return t('tactics.progress', { solved, total: pool.length, level: puzzleLevel(), rating: tactics.puzzle ? tactics.puzzle.rating : null });
 }
